@@ -162,3 +162,44 @@ test("签到达人礼物库存：跌到 20、10 各推一次；不是那个礼�
   db.data.set("settings/perks", { checkin: { active: false, m30: { giftRewardId: "g1" } } });
   assert.equal(await push.msgForRewardStock(db, "g1", { stock: 21 }, { stock: 20 }), null);
 });
+
+test("得奖者已绑定：第一次只记下不推；之后新绑定的推一次；已加中奖 / 已按不用提醒 / 没绑定不推", async () => {
+  const draw = {
+    "homepage/drawIndex": [{ id: "d11", month: "2026-11" }, { id: "d10", month: "2026-10" }],
+    "homepage/drawData/d11": { w1: "Prize | Winner | Order\n公仔 | amy88 | 2611AAA\n手链 | bob | 2611BBB\n杯子 | cat | 2611CCC" },
+    "homepage/drawData/d10": { winners: "盲盒 | dan | 2610DDD\n贴纸 | eve | 26***EE" },
+  };
+  const getJson = async p => draw[p] ?? null;
+  const db = memDb({
+    "orders/2611AAA": { uid: "m1" },           // 绑定了、没加中奖 → 待发奖
+    "orders/2611BBB": { uid: "m2" },           // 绑定了、已加进中奖
+    "orders/2611CCC": {},                      // 还没绑定
+    "orders/2610DDD": { uid: "m4" },           // 按过「不用提醒」
+    "prizeWins/w1": { orderNo: "2611bbb " },
+    "adminSettings/prizeReady": { dismissed: { "2610DDD": true } },
+    [`pushSubs/${"b".repeat(40)}`]: { endpoint: FCM, keys: KEYS, active: true },
+  });
+  const calls = [];
+  push._setSender(async (sub, payload) => { calls.push(JSON.parse(payload)); });
+
+  const r1 = await push.checkReadyWinners(db, getJson);
+  assert.equal(r1.init, true); assert.equal(r1.ready, 1);
+  assert.equal(calls.length, 0);   // 第一次：只记下
+  assert.ok(db.data.get("pushMeta/ready").pushed["2611AAA"]);
+
+  // 第二次：没有新的
+  await push.checkReadyWinners(db, getJson);
+  assert.equal(calls.length, 0);
+
+  // cat 绑定了 → 推一次
+  db.data.set("orders/2611CCC", { uid: "m3" });
+  const r3 = await push.checkReadyWinners(db, getJson);
+  assert.equal(r3.ready, 1); assert.equal(calls.length, 1);
+  assert.equal(calls[0].title, "🔗 得奖者已绑定，待发奖");
+  assert.equal(calls[0].body, "cat · 2026-11 · 杯子（2611CCC）");
+  assert.equal(calls[0].url, "/member-system/prizes.html");
+
+  // 再跑：不重复推
+  await push.checkReadyWinners(db, getJson);
+  assert.equal(calls.length, 1);
+});
