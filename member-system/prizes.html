@@ -1083,7 +1083,7 @@
           </div>`;
       }).join("") : `<p class="empty">👈 选择左边的中奖记录</p>`;
     }
-    let selId = "";
+    let selId = new URLSearchParams(location.search).get("go") || "";   // 📱 从手机通知点进来：先选那一笔
     $("rows").addEventListener("click", e => {
       const b = e.target.closest("[data-sel]");
       if (!b) return;

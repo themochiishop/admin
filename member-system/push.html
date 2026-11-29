@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/jpeg" href="../logo.png">
+  <title>手机通知 · 会员系统 Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/theme.js"></script>
+  <style>
+    .st { display: flex; align-items: center; gap: 10px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+    .lamp { width: 12px; height: 12px; border-radius: 50%; background: var(--line2); flex: none; }
+    .lamp.on { background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.18); }
+    .lamp.bad { background: #dc2626; }
+    .dev { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--soft); }
+    .dev:first-child { border-top: 0; }
+    .dev .n { font-weight: 700; color: var(--ink); }
+    .dev .me { font-size: .7rem; font-weight: 700; color: var(--pink-tx); background: var(--pink-bg2); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+    .dev .grow { flex: 1; min-width: 0; }
+    .dev .btn { padding: 6px 10px; font-size: .8rem; flex: none; }
+    @media (max-width: 600px) { .dev { flex-wrap: wrap; } .dev .grow { flex-basis: calc(100% - 30px); } }
+    .ev { margin: 4px 0 0 18px; line-height: 1.9; font-size: .9rem; color: var(--text); }
+    .note { background: var(--soft2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: .84rem; color: var(--text2); line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <div id="gate" class="gate"><div class="gate-card"><p>载入中…</p></div></div>
+
+  <div id="app" class="hidden">
+    <header id="adminHeader"></header>
+
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h2>📱 手机通知</h2>
+          <p class="muted">会员俱乐部有事要处理时，手机马上响，点通知直接打开那一页。每部手机各自开启。只有店主看得到这一页。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>这部手机 / 电脑</h3>
+        <div class="st"><span class="lamp" id="lamp"></span><span id="stText">检查中…</span></div>
+        <p class="meta" id="stSub" style="margin-top:4px"></p>
+        <div class="actions">
+          <button class="btn btn-primary hidden" id="onBtn">🔔 开启手机通知</button>
+          <button class="btn btn-ghost hidden" id="testBtn">📨 发送测试通知</button>
+          <button class="btn btn-ghost hidden" id="offBtn">🔕 关闭这部的通知</button>
+        </div>
+        <p class="msg" id="msg"></p>
+      </div>
+
+      <div class="panel">
+        <h3>已开通知的手机</h3>
+        <div id="devs"><p class="meta">读取中…</p></div>
+      </div>
+
+      <div class="panel">
+        <h3>会通知的事</h3>
+        <ul class="ev">
+          <li>🛒 新兑换待审核</li>
+          <li>🏆 中奖奖品已领取</li>
+          <li>✨ Feed 帖子待审核</li>
+          <li>🚩 新检举</li>
+          <li>🎁 新会员奖励待处理</li>
+          <li>🆕 新会员注册</li>
+          <li>📦 签到达人礼物库存剩 20 / 10</li>
+        </ul>
+      </div>
+
+      <div class="note">
+        💡 <b>小提醒</b><br>
+        • 安卓：用 Chrome 打开这一页，按「开启手机通知」→ 允许，就完成了。<br>
+        • iPhone：要 iOS 16.4 以上，而且要先「分享 › 添加到主屏幕」，从主屏幕图标打开后台再开启。<br>
+        • 邮件提醒照旧（📧 邮件提醒页面），两种可以同时用。<br>
+        • 如果在浏览器设定里封锁了这个网站的通知，要先到 Chrome › 网站设定 › 通知 改回「允许」。
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { app } from "./js/firebase-config.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js";
+    import { requireAdmin, renderAdminNav, esc, logAdmin } from "./js/admin-common.js";
+
+    const $ = id => document.getElementById(id);
+    renderAdminNav("push");
+    const fn = httpsCallable(getFunctions(app, "asia-southeast1"), "pushAdmin");
+    const call = async (op, data = {}) => (await fn({ op, ...data })).data || {};
+    const errText = e => (e && e.message ? e.message.replace(/^FirebaseError:\s*/, "") : String(e));
+    const fmt = ms => ms ? new Date(ms).toLocaleString("zh-CN", { hour12: false }) : "-";
+    const setMsg = (t, type) => { $("msg").textContent = t; $("msg").className = "msg" + (type ? " " + type : ""); };
+    const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    let reg = null, mySub = null, myId = "";
+
+    // 这部机的名称（列表上看得出是哪部）
+    function deviceLabel() {
+      const ua = navigator.userAgent;
+      const os = /Android/.test(ua) ? "安卓" : isIOS ? "iPhone" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "电脑";
+      const br = /EdgA?\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung 浏览器" : /Firefox|FxiOS/.test(ua) ? "Firefox"
+        : /CriOS|Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "浏览器";
+      const m = ua.match(/Android [\d.]+; ([^;)]+)/);
+      return `${os} ${br}${m && !/^K$/.test(m[1]) ? " · " + m[1].trim() : ""}`;
+    }
+    // 后台给的 VAPID 公钥（base64url）→ Uint8Array
+    function keyBytes(b64) {
+      const s = (b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+      return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    }
+    async function subId(endpoint) {
+      const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+      return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+    }
+
+    async function refreshMe() {
+      ["onBtn", "testBtn", "offBtn"].forEach(id => show(id, false));
+      $("lamp").className = "lamp";
+      if (!supported) {
+        $("stText").textContent = "这个浏览器不支援手机通知";
+        $("stSub").textContent = isIOS && !standalone
+          ? "iPhone 要先按 Safari 下面的「分享」› 「添加到主屏幕」，再从主屏幕的图标打开后台，回到这一页开启。"
+          : "安卓请用 Chrome；iPhone 要 iOS 16.4 以上。";
+        return;
+      }
+      if (Notification.permission === "denied") {
+        $("lamp").className = "lamp bad";
+        $("stText").textContent = "这个网站的通知被封锁了";
+        $("stSub").textContent = "到浏览器的 网站设定 › 通知，把 admin.themochiishop.com 改成「允许」，再回来重新整理这一页。";
+        return;
+      }
+      reg = await navigator.serviceWorker.getRegistration("./");
+      mySub = reg ? await reg.pushManager.getSubscription() : null;
+      myId = mySub ? await subId(mySub.endpoint) : "";
+      if (mySub) {
+        $("lamp").className = "lamp on";
+        $("stText").textContent = "这部已开启通知";
+        $("stSub").textContent = deviceLabel();
+        show("testBtn", true); show("offBtn", true);
+      } else {
+        $("stText").textContent = "这部还没开启通知";
+        $("stSub").textContent = deviceLabel();
+        show("onBtn", true);
+      }
+    }
+
+    async function loadDevs() {
+      try {
+        const { list } = await call("list");
+        if (!list.length) { $("devs").innerHTML = `<p class="meta">还没有手机开启通知。</p>`; return; }
+        $("devs").innerHTML = list.map(d => `
+          <div class="dev">
+            <span class="lamp ${d.active ? "on" : "bad"}"></span>
+            <div class="grow">
+              <div class="n">${esc(d.label || "手机")}${d.id === myId ? '<span class="me">这部</span>' : ""}</div>
+              <div class="meta">开启于 ${fmt(d.createdAt)} · 上次送达 ${fmt(d.lastOkAt)}${d.active ? "" : " · ⚠️ 已失效，" + (d.deadAt ? fmt(d.deadAt) + " 起" : "") + "（30 天后自动清掉；在那部手机重新开启即可）"}${d.active && d.lastErr ? " · ⚠️ " + esc(d.lastErr) : ""}</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-test="${esc(d.id)}" ${d.active ? "" : "disabled"}>📨 测试</button>
+            <button class="btn btn-ghost btn-sm" data-del="${esc(d.id)}">移除</button>
+          </div>`).join("");
+        $("devs").querySelectorAll("[data-test]").forEach(b => b.onclick = () => sendTest(b.dataset.test, b));
+        $("devs").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+          if (!confirm("移除这部手机？之后这部不会再收到通知（要的话在那部手机重新开启）。")) return;
+          b.disabled = true;
+          try {
+            await call("unsubscribe", { id: b.dataset.del });
+            if (b.dataset.del === myId && mySub) { try { await mySub.unsubscribe(); } catch (e) { /* ignore */ } }
+            logAdmin("settings", "移除了一部手机的通知", "push.html");
+            await refreshMe(); await loadDevs();
+          } catch (e) { alert("移除失败：" + errText(e)); b.disabled = false; }
+        });
+      } catch (e) {
+        $("devs").innerHTML = `<p class="msg err">读取失败：${esc(errText(e))}（pushAdmin 部署了吗？部署后有跑 gcloud … pushadmin --no-invoker-iam-check 吗？）</p>`;
+      }
+    }
+
+    async function sendTest(id, btn) {
+      btn.disabled = true; setMsg("发送中…");
+      try {
+        const r = await call("test", id ? { id } : {});
+        if (r.sent) setMsg("已发送 ✅ 几秒内手机会响", "ok");
+        else if (r.dead) setMsg("这部手机的订阅已经失效，请按「关闭」再重新开启", "err");
+        else setMsg("没有送出（" + (r.failed ? "推送服务回报错误" : "没有可发送的手机") + "）", "err");
+        await loadDevs();
+      } catch (e) { setMsg("发送失败：" + errText(e), "err"); }
+      finally { btn.disabled = false; }
+    }
+
+    $("onBtn").onclick = async () => {
+      $("onBtn").disabled = true; setMsg("开启中…");
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { setMsg("没有允许通知，所以开启不了", "err"); await refreshMe(); return; }
+        reg = await navigator.serviceWorker.register("sw-push.js", { scope: "./" });
+        await navigator.serviceWorker.ready;
+        const { publicKey } = await call("key");
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+        await call("subscribe", { sub: sub.toJSON(), label: deviceLabel() });
+        logAdmin("settings", "开启了手机通知：" + deviceLabel(), "push.html");
+        await refreshMe(); await loadDevs();
+        setMsg("已开启 ✅ 可以按「发送测试通知」试一下", "ok");
+      } catch (e) { setMsg("开启失败：" + errText(e), "err"); }
+      finally { $("onBtn").disabled = false; }
+    };
+    $("testBtn").onclick = () => sendTest(myId, $("testBtn"));
+    $("offBtn").onclick = async () => {
+      if (!confirm("关闭这部的通知？")) return;
+      $("offBtn").disabled = true;
+      try {
+        if (mySub) { await call("unsubscribe", { id: myId }); await mySub.unsubscribe(); }
+        logAdmin("settings", "关闭了手机通知：" + deviceLabel(), "push.html");
+        setMsg("已关闭", "ok");
+        await refreshMe(); await loadDevs();
+      } catch (e) { setMsg("关闭失败：" + errText(e), "err"); }
+      finally { $("offBtn").disabled = false; }
+    };
+
+    requireAdmin(async () => {
+      try { await refreshMe(); } catch (e) { $("stText").textContent = "检查失败：" + errText(e); }
+      await loadDevs();
+    });
+  </script>
+</body>
+</html>
