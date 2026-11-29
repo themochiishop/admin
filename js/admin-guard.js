@@ -72,6 +72,7 @@ export const MEMBER_PAGE_PERM = {
   "rewards.html": "member.shop", "perks.html": "member.shop",
   "home.html": "member.content", "announcements.html": "member.content", "storehelp.html": "member.content",
   "notify.html": "member.settings", "tiers.html": "member.settings",
+  "push.html": "_owner",          // 📱 手机通知：只推给店主，只有店主能开
   "coupon-check.html": "member.shop",
   "shipping.html": ["member.redeem", "member.prizes"],   // 其中一项就可以
   "pack.html": "pack",            // 🧺 打包管理：要「打包清单」权限（也要能进会员系统）
