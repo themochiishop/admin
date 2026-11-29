@@ -515,6 +515,7 @@ export const NAV_GROUPS = [
   ] },
   { label: "设定", items: [
     ["notify", "notify.html", "📧", "邮件提醒"],
+    ["push", "push.html", "📱", "手机通知"],
     ["shipping", "shipping.html", "🚚", "运输公司"],
     ["points", "points.html", "💰", "积分引擎"],
   ] },
@@ -736,7 +737,7 @@ const NAV_PERM = {
   shipping: ["member.redeem", "member.prizes"],
   gifts: ["member.prizes", "draw.claims"],   // 🎁 指定小礼物：中奖奖品或领奖追踪权限
   pack: "pack",
-  faq: "member", changelog: "_owner", points: "_owner",   // _owner：没有人会被勾这一项 = 只有店主
+  faq: "member", changelog: "_owner", points: "_owner", push: "_owner",   // _owner：没有人会被勾这一项 = 只有店主
 };
 // 权限可以是一个，或一组（有其中一项就可以）
 const canAny = (access, k) => Array.isArray(k) ? k.some(x => can(access, x)) : can(access, k);
@@ -780,3 +781,26 @@ function initClubSwitch(user, access) {
     }
   });
 }
+
+// ---------- 📱 从手机通知点进来（2026-11-29）----------
+// 网址带 ?go=编号（兑换审核、中奖奖品）→ 列表画出来后把那一笔框起来、捲过去
+// 页面实时重画时会再框一次；1 分钟后停止
+(function focusFromPush() {
+  const id = new URLSearchParams(location.search).get("go");
+  if (!id) return;
+  const css = document.createElement("style");
+  css.textContent = ".item.go-focus { border-color: #db2777 !important; box-shadow: 0 0 0 3px rgba(219,39,119,.25) !important; }";
+  document.head.appendChild(css);
+  const sel = `.item[data-id="${CSS.escape(id)}"]`;
+  let scrolled = false;
+  const mark = () => {
+    const el = document.querySelector(sel);
+    if (!el || el.classList.contains("go-focus")) return;
+    el.classList.add("go-focus");
+    if (!scrolled) { scrolled = true; el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  };
+  const obs = new MutationObserver(mark);
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(() => obs.disconnect(), 60000);
+  mark();
+})();
