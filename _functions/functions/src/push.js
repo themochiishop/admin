@@ -247,9 +247,93 @@ async function msgForRewardStock(db, id, before, after) {
     url: `${BASE}perks.html`, tag: "cistock:" + id };
 }
 
+// ---------- 🔗 得奖者已绑定，待发奖（2026-11-30，每 30 分钟检查一次） ----------
+// 和后台总览 readyWinners() 同一套：读网站 Monthly Draw 最近 3 期得奖名单（公开资料），
+// 订单编号已经属于某位会员（orders/{单号}.uid）、还没加进「🏆 中奖奖品」、没按过「已处理，不用再提醒」→ 推一次
+// 推过的记在 pushMeta/ready.pushed；第一次跑只记下现在的名单，不推（上线前的旧事不推）
+const DRAW_DB = "https://admin-status-c3bdb-default-rtdb.asia-southeast1.firebasedatabase.app";
+const READY_PERIODS = 3;
+const READY_KEEP_MS = 180 * DAY;
+const normOrderNo = s => String(s || "").replace(/\s/g, "").toUpperCase();
+function parseWinnerRows(text) {
+  const rows = [];
+  String(text || "").split(/\n+/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const c = l.split(/\s*\|\s*|\t+/).map(x => x.trim());
+    const low = c.join(" ").toLowerCase();
+    if (/winner/.test(low) && /(prize|order)/.test(low)) return;   // 标题行
+    if (c.length === 1) rows.push({ prize: "", winner: c[0], order: "" });
+    else rows.push({ prize: c[0], winner: c[1] || "", order: c[2] || "" });
+  });
+  return rows;
+}
+async function drawJson(path) {
+  const r = await fetch(`${DRAW_DB}/${path}.json`);
+  if (!r.ok) throw new Error("draw " + path + " " + r.status);
+  return r.json();
+}
+// getJson 可换掉（测试用）；回传 { ready: [...], pushed: n, init }
+async function checkReadyWinners(db, getJson = drawJson) {
+  const metaRef = db.collection("pushMeta").doc("ready");
+  const metaSnap = await metaRef.get();
+  const meta = metaSnap.exists ? metaSnap.data() : {};
+  const pushed = { ...(meta.pushed || {}) };
+  const t = Date.now();
+
+  const idx = await getJson("homepage/drawIndex");
+  const periods = (Array.isArray(idx) ? idx : Object.values(idx || {}))
+    .filter(x => x && x.id && typeof x.month === "string" && x.month.trim()).slice(0, READY_PERIODS);
+  let dismissed = {};
+  try {
+    const s = await db.collection("adminSettings").doc("prizeReady").get();
+    dismissed = (s.exists && s.data().dismissed) || {};
+  } catch (e) { /* 没有就算了 */ }
+  const skip = new Set([...Object.keys(pushed), ...Object.keys(dismissed)].map(normOrderNo));
+
+  const ready = [];
+  let winNos = null;
+  for (const p of periods) {
+    const d = (await getJson("homepage/drawData/" + p.id)) || {};
+    let rows = [d.w1, d.w2, d.w3].flatMap(parseWinnerRows);
+    if (!rows.length && d.winners) rows = parseWinnerRows(d.winners);
+    for (const r of rows) {
+      const no = normOrderNo(r.order);
+      if (!no || no.includes("*") || no.includes("/") || skip.has(no)) continue;
+      skip.add(no);
+      const o = await db.collection("orders").doc(no).get();
+      const uid = o.exists ? (o.data().uid || "") : "";
+      if (!uid) continue;   // 还没绑定：下次再看
+      // 有绑定的才读中奖奖品（每次最多读一次；单号大小写 / 空格不同也算同一张）
+      if (!winNos) {
+        const ws = await db.collection("prizeWins").get();
+        winNos = new Set(ws.docs.map(x => normOrderNo(x.data().orderNo)).filter(Boolean));
+      }
+      if (winNos.has(no)) { pushed[no] = t; continue; }   // 已经加进中奖奖品：记下来，以后不用再查
+      ready.push({ month: p.month.trim(), prize: r.prize, winner: r.winner, order: no, uid });
+    }
+  }
+
+  ready.forEach(r => { pushed[r.order] = t; });
+  // 清掉半年前的记录（只看最近 3 期，旧的用不到）
+  Object.keys(pushed).forEach(k => { if (t - Number(pushed[k] || 0) > READY_KEEP_MS) delete pushed[k]; });
+  const init = meta.init !== true;
+  await metaRef.set({ init: true, pushed, checkedAt: now() });
+
+  if (!init && ready.length) {
+    const one = ready[0];
+    const name = ready.length === 1 ? (one.winner || await memberName(db, one.uid)) : "";
+    await sendAll(db, ready.length === 1
+      ? { title: "🔗 得奖者已绑定，待发奖", body: `${name} · ${one.month}${one.prize ? " · " + one.prize : ""}（${one.order}）`,
+          url: `${BASE}prizes.html`, tag: "ready:" + one.order }
+      : { title: `🔗 ${ready.length} 位得奖者已绑定，待发奖`, body: ready.map(r => r.winner || r.order).join("、").slice(0, 150),
+          url: `${BASE}prizes.html`, tag: "ready" });
+  }
+  return { ready: ready.length, init };
+}
+
 const ADMIN_OPS = { key: opKey, subscribe: opSubscribe, unsubscribe: opUnsubscribe, list: opList, test: opTest };
 
 module.exports = {
   PushError, ADMIN_OPS, OWNER_EMAIL, sendAll, getVapid, isPushEndpoint, subIdOf, _setSender,
+  checkReadyWinners, parseWinnerRows,
   msgForRedemption, msgForPrize, msgForFeedPost, msgForReport, msgForNewMemberReward, msgForNewMember, msgForRewardStock,
 };
