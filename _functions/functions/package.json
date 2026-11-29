@@ -10,11 +10,13 @@
     "test": "node --test --test-concurrency=1 test/core.test.js",
     "test:checkin": "node --test test/checkin.test.js",
     "test:smallgift": "node --test test/smallgift.test.js",
-    "test:pack": "node --test test/pack.test.js"
+    "test:pack": "node --test test/pack.test.js",
+    "test:push": "node --test test/push.test.js"
   },
   "dependencies": {
     "firebase-admin": "^14.5.0",
     "firebase-functions": "^7.4.0",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "web-push": "^3.6.7"
   }
 }

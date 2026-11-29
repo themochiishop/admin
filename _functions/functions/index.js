@@ -231,3 +231,52 @@ async function toJpeg(buf, square) {
 }
 exports.shareLink = onRequest({ region: CALL_REGION, maxInstances: 3, memory: "512MiB", timeoutSeconds: 30 },
   (req, res) => share.handle(db, req, res, toJpeg));
+
+
+// ===== 📱 后台手机通知（2026-11-29，只推给店主，见 src/push.js） =====
+// 后台「📱 手机通知」页面：{ op: "key" | "subscribe" | "unsubscribe" | "list" | "test" }（只有店主）
+// 部署后要跑 gcloud ... pushadmin --no-invoker-iam-check（和其他后台函式一样）
+const push = require("./src/push");
+exports.pushAdmin = onCall({ region: CALL_REGION, cors: ORIGINS, maxInstances: 2 },
+  async req => {
+    const op = req.data && req.data.op;
+    const fn = Object.prototype.hasOwnProperty.call(push.ADMIN_OPS, op) ? push.ADMIN_OPS[op] : null;
+    if (!fn) throw new HttpsError("invalid-argument", "未知的操作", { key: "push/bad-op" });
+    try { return await fn(db, ctxOf(req), req.data || {}); }
+    catch (e) {
+      if (e instanceof push.PushError) throw new HttpsError(e.code, e.message, { key: e.key });
+      logger.error("pushAdmin", op, e);
+      throw new HttpsError("internal", "系统错误，请稍后再试", { key: "push/internal" });
+    }
+  });
+// 事件触发：算出通知内容 → 推给店主所有开了通知的手机；出错只记录，不影响原本的功能
+async function pushIf(name, makeMsg) {
+  try {
+    const msg = await makeMsg();
+    if (!msg) return;
+    const r = await push.sendAll(db, msg);
+    logger.info(name, msg.tag, r);
+  } catch (e) { logger.error(name, e); }
+}
+const PUSH_OPT = doc => ({ document: doc, region: DB_REGION, maxInstances: 3 });
+// 🛒 新兑换待审核
+exports.pushOnRedemption = onDocumentWritten(PUSH_OPT("redemptions/{id}"),
+  e => pushIf("pushOnRedemption", () => push.msgForRedemption(db, e.params.id, before_(e), after_(e))));
+// 🏆 中奖奖品已领取
+exports.pushOnPrize = onDocumentWritten(PUSH_OPT("prizeWins/{id}"),
+  e => pushIf("pushOnPrize", () => push.msgForPrize(db, e.params.id, before_(e), after_(e))));
+// ✨ Feed 帖子待审核
+exports.pushOnFeedPost = onDocumentWritten(PUSH_OPT("feedPosts/{id}"),
+  e => pushIf("pushOnFeedPost", () => push.msgForFeedPost(db, e.params.id, before_(e), after_(e))));
+// 🚩 新检举
+exports.pushOnReport = onDocumentCreated(PUSH_OPT("feedReports/{id}"),
+  e => pushIf("pushOnReport", () => push.msgForReport(db, e.params.id, e.data ? e.data.data() : null)));
+// 🎁 新会员奖励待处理
+exports.pushOnNewMemberReward = onDocumentWritten(PUSH_OPT("newMemberRewards/{id}"),
+  e => pushIf("pushOnNewMemberReward", () => push.msgForNewMemberReward(db, e.params.id, before_(e), after_(e))));
+// 🆕 新会员注册
+exports.pushOnNewMember = onDocumentCreated(PUSH_OPT("members/{uid}"),
+  e => pushIf("pushOnNewMember", () => push.msgForNewMember(db, e.params.uid, e.data ? e.data.data() : null)));
+// 📦 签到达人礼物库存剩 20 / 10
+exports.pushOnRewardStock = onDocumentWritten(PUSH_OPT("rewards/{id}"),
+  e => pushIf("pushOnRewardStock", () => push.msgForRewardStock(db, e.params.id, before_(e), after_(e))));
