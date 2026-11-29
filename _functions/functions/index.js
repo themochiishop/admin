@@ -280,3 +280,9 @@ exports.pushOnNewMember = onDocumentCreated(PUSH_OPT("members/{uid}"),
 // 📦 签到达人礼物库存剩 20 / 10
 exports.pushOnRewardStock = onDocumentWritten(PUSH_OPT("rewards/{id}"),
   e => pushIf("pushOnRewardStock", () => push.msgForRewardStock(db, e.params.id, before_(e), after_(e))));
+// 🔗 得奖者已绑定，待发奖：每 30 分钟检查一次（读抽奖网站最近 3 期得奖名单）
+exports.pushReadyCheck = onSchedule({ schedule: "every 30 minutes", timeZone: "Asia/Kuala_Lumpur", region: CALL_REGION, maxInstances: 1, timeoutSeconds: 120 },
+  async () => {
+    try { logger.info("pushReadyCheck", await push.checkReadyWinners(db)); }
+    catch (e) { logger.error("pushReadyCheck", e); }
+  });
