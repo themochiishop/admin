@@ -1,0 +1,17 @@
+{
+  "id": "/member-system/",
+  "name": "Mochii 会员系统",
+  "short_name": "Mochii 会员系统",
+  "description": "Mochii Member Club 后台：兑换审核、中奖奖品、Feed、会员",
+  "lang": "zh-CN",
+  "start_url": "/member-system/index.html",
+  "scope": "/member-system/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "/member-system/img/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/member-system/img/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/member-system/img/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
