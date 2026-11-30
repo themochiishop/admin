@@ -218,3 +218,29 @@ select { margin-top: 4px; }
   background: var(--amber-bg); border: 1px solid #fcd34d; color: var(--amber-tx); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: .88rem; }
 .ci-stock-bar .meta { color: var(--amber-tx); opacity: .85; }
 .ci-stock-bar .btn { padding: 7px 12px; font-size: .82rem; }
+
+/* ===== 📱 手机版精简（2026-11-30）：只影响窄屏，电脑版不变 ===== */
+/* 用 #app 开头，才盖得过各页面自己 <style> 里的同名设定 */
+@media (max-width: 600px) {
+  #app .container { margin: 12px auto; padding: 0 10px; }
+  #app .page-head { padding: 14px 16px; margin-bottom: 12px; }
+  #app .page-head h2 { font-size: 1.15rem; }
+  #app .page-head p { font-size: .8rem; }
+  #app .panel { padding: 14px; margin-bottom: 12px; }
+
+  /* 数字卡：会员管理 2 列 */
+  #app .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  #app .stat-box { padding: 10px 12px; }
+  #app .stat-box .n { font-size: 1.3rem; }
+  #app .stat-box .l { font-size: .74rem; }
+
+  /* 数字卡：新会员奖励 / 签到记录 3 列小格 */
+  #app .ov-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #app .ov-card { padding: 8px 10px; border-radius: 10px; }
+  #app .ov-card .n { font-size: 1.25rem; }
+  #app .ov-card .l { font-size: .7rem; margin-top: 2px; line-height: 1.3; }
+
+  /* 标题被按钮挤成一个字一行 → 标题独占一行，按钮换到下一行 */
+  #app .ci-head h2, #app .nm-head h2 { flex: 1 1 100%; }
+  #app .ci-head .btn, #app .nm-head .btn { padding: 6px 10px; font-size: .8rem; }
+}
