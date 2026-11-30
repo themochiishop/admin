@@ -30,6 +30,14 @@
     .ov-card .l { font-size: .82rem; color: var(--muted); margin-top: 4px; }
     .ov-card.hot { background: var(--rose-bg); border-color: #fda4af; }
     .ov-note { font-size: .8rem; color: var(--muted); margin-top: 10px; }
+    /* 📱 手机：筛选默认收起，按「🔍 筛选」才展开 */
+    .ov-ftg { display: none; }
+    @media (max-width: 600px) {
+      .ov-ftg { display: inline-flex; margin-bottom: 8px; padding: 6px 12px; font-size: .84rem; }
+      .ov-filter { display: none; }
+      .ov-filter.open { display: flex; }
+      .ov-ftg.on { background: var(--pink-bg2); border-color: #f9a8d4; color: var(--pink-tx); }
+    }
 
     /* ===== 左右两栏（后台会员系统模板1） ===== */
     .rw-layout { display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; gap: 14px; height: calc(100vh - 150px); min-height: 480px; }
@@ -139,7 +147,8 @@
 
       <!-- 📊 奖励总览 -->
       <section id="pane-overview">
-        <div class="ov-filter">
+        <button type="button" id="ovFtg" class="btn btn-ghost ov-ftg">🔍 筛选</button>
+        <div class="ov-filter" id="ovFilter">
           <label>兑换日期从<br><input type="date" id="ovFrom"></label>
           <label>到<br><input type="date" id="ovTo"></label>
           <label>会员<br><input type="search" id="ovMember" placeholder="名称或 UID"></label>
@@ -365,9 +374,14 @@
     $("ovStatus").innerHTML += Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("");
     const ovF = () => ({ from: $("ovFrom").value, to: $("ovTo").value, q: $("ovMember").value, platform: $("ovPlatform").value, status: $("ovStatus").value, test: $("ovTest").checked });
     ["ovFrom", "ovTo", "ovMember", "ovPlatform", "ovStatus", "ovTest"].forEach(id => $(id).addEventListener("input", renderOverview));
+    // 📱 手机：筛选展开 / 收起；有设定条件时按钮变粉色
+    $("ovFtg").addEventListener("click", () => $("ovFilter").classList.toggle("open"));
+    const ovFtgMark = () => { const f = ovF(); $("ovFtg").classList.toggle("on", !!(f.from || f.to || f.q || f.platform || f.status || f.test)); };
+    ["ovFrom", "ovTo", "ovMember", "ovPlatform", "ovStatus", "ovTest"].forEach(id => $(id).addEventListener("input", ovFtgMark));
     $("ovClear").addEventListener("click", () => {
       ["ovFrom", "ovTo", "ovMember", "ovPlatform", "ovStatus"].forEach(id => { $(id).value = ""; });
       $("ovTest").checked = false;
+      ovFtgMark();
       renderOverview();
     });
     function renderOverview() {

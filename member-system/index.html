@@ -128,6 +128,28 @@
     .t-recent .list li { padding: 7px 0; }
     .t-recent .ic { width: 20px; text-align: center; flex-shrink: 0; }
     .none { color: var(--faint); font-size: .8rem; padding: 4px 0; }
+
+    /* ===== 📱 手机版精简（2026-11-30） ===== */
+    .todo-rest, .recent-more { display: none; }
+    #app .recent-more[hidden] { display: none; }
+    @media (max-width: 559px) {
+      /* 两张小格并排，不再一格一行 */
+      .bento { grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: "todo todo" "card side" "tier tier" "month stock" "recent recent" "bday sys"; }
+      .big { font-size: 1.35rem; }
+      .t-card .big small { display: block; margin: 2px 0 0; }
+      .sub { font-size: .74rem; }
+      /* 待处理：0 的项目收成一行「其余 N 项没有待办」 */
+      .todo-row:not(.has):not(.pack) { display: none; }
+      .todo-rest { display: block; font-size: .8rem; color: var(--green-tx); font-weight: 600; padding: 2px 4px; }
+      .todo-list { gap: 6px; }
+      /* 最近动态：先显示 8 条 */
+      .t-recent:not(.all) .list li:nth-child(n+9) { display: none; }
+      .t-recent:not(.all) .recent-more { display: block; }
+      .recent-more { width: 100%; margin-top: 6px; padding: 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft2);
+        color: var(--text2); font-size: .8rem; font-weight: 600; cursor: pointer; }
+      .t-recent .tile-h { flex-wrap: wrap; }
+    }
     .chips { display: inline-flex; gap: 4px; }
     .chips button { font: inherit; font-size: .72rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
     .chips button.on { background: #db2777; border-color: #db2777; color: #fff; }
@@ -232,6 +254,7 @@
               <button data-f="all" class="on">全部</button><button data-f="member">会员</button><button data-f="feed">Feed</button><button data-f="admin">管理员</button>
             </span></div>
           <ul class="list scroll" id="recentList"><li class="none">载入中…</li></ul>
+          <button type="button" class="recent-more" id="recentMore" hidden>显示更多 ▾</button>
         </section>
 
         <!-- 🎂 本月寿星 -->
@@ -326,6 +349,9 @@
           <span class="n">${r.n === null ? "…" : r.n}</span>
         </a>`).join("") +
         (loaded === rows.length && !total ? `<div class="todo-done" style="grid-column:1/-1">✓ 目前没有要处理的事，休息一下 ☕</div>` : "") +
+        // 📱 手机只显示有待办的项目，0 的收成这一行（全部处理完时上面已经有提示，不重复）
+        (rows.some(r => !r.n) && !(loaded === rows.length && !total) ? `<div class="todo-rest" style="grid-column:1/-1">${
+          rows.some(r => r.n === 0) ? `✓ 其余 ${rows.filter(r => r.n === 0).length} 项没有待办` : ""}${loaded < rows.length ? ` <span class="muted">（还有 ${rows.length - loaded} 项读取中…）</span>` : ""}</div>` : "") +
         // 🧺 打包管理：数字 = 打包管理「⚠️ 需要处理」（黄色）；下面小字 = 哪几类 + 待随单寄出几件（和「待发货」有重叠，不算进总数）
         (packIss !== undefined ? `<a class="todo-row pack ${packIss && packIss.n ? "has" : ""}" href="pack.html#issues" title="打包管理 › ⚠️ 需要处理（这一场：${packIss && packIss.range ? esc(packIss.range) : "-"}）">
           <span class="ic">🧺</span><span class="tx">打包管理<small>${packIss === null ? "计算中…" : packIss.err ? esc(packIss.err)
@@ -545,7 +571,12 @@
       let html = list.map(e => `<li><span class="ic">${e.ic}</span><span class="nm">${e.html}</span><span class="rt">${ago(e.d)}</span></li>`).join("");
       if (logNote && (recentFilter === "admin" || recentFilter === "all")) html += `<li class="none">${logNote}</li>`;
       $("recentList").innerHTML = html || `<li class="none">还没有动态</li>`;
+      const hid = list.length - 8;
+      $("recentMore").hidden = hid <= 0;
+      $("recentMore").textContent = `显示更多（还有 ${hid} 条）▾`;
     }
+    // 📱 手机：最近动态先显示 8 条，按了才全部显示
+    $("recentMore").addEventListener("click", () => { $("recentMore").closest(".t-recent").classList.add("all"); });
     $("recentChips").addEventListener("click", e => {
       const b = e.target.closest("button[data-f]");
       if (!b) return;

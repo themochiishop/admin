@@ -21,7 +21,24 @@
     .tip b { color: var(--ink); }
     .warn { color: var(--red-tx); font-size: .82rem; margin-top: 6px; }
     textarea.code { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; }
-    @media (max-width: 700px) { .tt thead { display: none; } .tt tr { display: block; border-bottom: 1px solid var(--line); padding: 8px 0; } .tt td { display: block; border: 0; padding: 4px 0; } }
+    /* 📱 手机（2026-11-30）：每个等级一张小卡 — 名称一行；门槛 / 倍数 / 生日积分 三格并排（上面有小标题）；人数一行 */
+    @media (max-width: 700px) {
+      .tt thead { display: none; }
+      .tt tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; border-bottom: 1px solid var(--line); padding: 10px 0; }
+      .tt td { display: block; border: 0; padding: 0; min-width: 0; }
+      .tt td:first-child, .tt td.cnt { grid-column: 1 / -1; }
+      .tt td:first-child .now { display: inline; margin-left: 6px; }
+      .tt td:nth-child(2)::before, .tt td:nth-child(3)::before, .tt td:nth-child(4)::before {
+        display: block; font-size: .7rem; color: var(--muted); margin-bottom: 2px; }
+      .tt td:nth-child(2)::before { content: "门槛 RM"; }
+      .tt td:nth-child(3)::before { content: "积分倍数"; }
+      .tt td:nth-child(4)::before { content: "生日积分"; }
+      .tt input { width: 100%; padding: 7px 8px; }
+      .tt td.cnt { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
+      .tt td.cnt .bar { flex: 1; width: auto; margin: 0; }
+      .tt-keep { grid-template-columns: 1fr 1fr !important; }
+      .tt-keep label { font-size: .78rem; }
+    }
   </style>
 </head>
 <body>
@@ -45,7 +62,7 @@
           <thead><tr><th>等级</th><th>升级门槛（RM）</th><th>积分倍数</th><th>生日积分</th><th>目前达到这个门槛的会员</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
-        <div class="grid2" style="margin-top:14px">
+        <div class="grid2 tt-keep" style="margin-top:14px">
           <label>等级有效期（月） <input type="number" id="validMonths" min="1" max="36" step="1"></label>
           <label>保级要达到门槛的（%） <input type="number" id="keepPct" min="10" max="100" step="5"></label>
         </div>
