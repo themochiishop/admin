@@ -306,7 +306,8 @@
   </div>
 
   <script type="module">
-    import { db } from "./js/firebase-config.js";
+    import { db, app } from "./js/firebase-config.js";
+    import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
     import {
       collection, getDocs, getDoc, doc, addDoc, updateDoc, setDoc, writeBatch, serverTimestamp, deleteField, Timestamp,
       query, where
@@ -482,8 +483,12 @@
     $("xcList").addEventListener("input", updateLimitUI);
     let currentImage = null;   // 目前表单里的图片
 
-// 把图片缩到最长边 max 像素，转成小档案
-function compressImage(file, max = 480) {
+// 🖼️ 奖品图片：缩到最长边 1200px（手机看也清楚），上传到 Firebase Storage，奖品资料里只存图片链接
+//    （以前没有 Blaze，只能把图片压很小直接塞进奖品资料，所以会糊；旧图片要重新上传一次才会变清楚）
+const storage = getStorage(app);
+const IMG_MAX = 1200;
+let uploading = 0;   // 还在上传的图片数量（上传完才能储存）
+function compressBlob(file, max = IMG_MAX) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -492,14 +497,36 @@ function compressImage(file, max = 480) {
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      let url = c.toDataURL("image/webp", 0.8);
-      if (!url.startsWith("data:image/webp")) url = c.toDataURL("image/jpeg", 0.82);
       URL.revokeObjectURL(img.src);
-      resolve(url);
+      c.toBlob(b => {
+        if (b && b.type === "image/webp") return resolve(b);
+        c.toBlob(j => j ? resolve(j) : reject(new Error("图片转换失败")), "image/jpeg", 0.86);   // 不支援 webp 的浏览器
+      }, "image/webp", 0.85);
     };
-    img.onerror = reject;
+    img.onerror = () => reject(new Error("读不到这张图片"));
     img.src = URL.createObjectURL(file);
   });
+}
+async function uploadRewardImage(file) {
+  const blob = await compressBlob(file);
+  const ext = blob.type === "image/webp" ? "webp" : "jpg";
+  const path = `rewards/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const r = sRef(storage, path);
+  await uploadBytes(r, blob, { contentType: blob.type, cacheControl: "public, max-age=31536000" });
+  return getDownloadURL(r);
+}
+// 上传时在表单下面显示「上传中…」，失败就跳提示
+async function withUpload(file, done) {
+  uploading++;
+  $("formMsg").textContent = "🖼️ 图片上传中…";
+  $("formMsg").className = "msg";
+  try {
+    done(await uploadRewardImage(file));
+    $("formMsg").textContent = "";
+  } catch (err) {
+    $("formMsg").textContent = "图片上传失败：" + (err.code || err.message) + "（请确认 Firebase Storage 已开启、规则已发布）";
+    $("formMsg").className = "msg err";
+  } finally { uploading--; }
 }
 
 function showPreview(url) {
@@ -510,16 +537,13 @@ function showPreview(url) {
 $("rimage").addEventListener("change", async () => {
   const file = $("rimage").files[0];
   if (!file) return;
-  let url = await compressImage(file, 480);
-  if (url.length > 300000) url = await compressImage(file, 320); // 太大再缩一次
-  currentImage = url;
-  showPreview(url);
+  await withUpload(file, url => { currentImage = url; showPreview(url); dirty = true; });
 });
 
 // ---------- 🎨 款式 ----------
 // variants 存成 { 款式ID: { name, image, order, stock } }（用 ID 当钥匙，Firestore 规则才能检查会员选的款式）
 let variantRows = [];   // [{ id, name, image, stock }]
-const MAX_VARIANTS = 20;   // 最多 20 款（图片存在奖品资料里，Firestore 每笔上限 1MB，所以款式图压小一点）
+const MAX_VARIANTS = 20;   // 最多 20 款（款式图片存在 Firebase Storage，奖品资料里只存链接）
 function renderVariants() {
   $("varList").innerHTML = variantRows.map((v, i) => `
     <div class="ntm-row var-row" data-vi="${i}">
@@ -579,10 +603,8 @@ $("varList").addEventListener("change", async e => {
   const f = e.target.closest("[data-vimg]");
   if (!f || !f.files[0]) return;
   readVariantInputs();
-  let url = await compressImage(f.files[0], 360);
-  if (url.length > 40000) url = await compressImage(f.files[0], 280);   // 款式图小一点（约 15–30KB），20 款也存得下
-  variantRows[+f.dataset.vimg].image = url;
-  renderVariants(); dirty = true;
+  const row = variantRows[+f.dataset.vimg];   // 记住是哪一款（上传中改了顺序也不会放错）
+  await withUpload(f.files[0], url => { readVariantInputs(); row.image = url; renderVariants(); dirty = true; });
 });
 function variantsData() {
   readVariantInputs();
@@ -1091,6 +1113,11 @@ showPreview(currentImage);
 
     $("rewardForm").addEventListener("submit", async e => {
       e.preventDefault();
+      if (uploading) {
+        $("formMsg").textContent = "图片还在上传，请等一下再储存";
+        $("formMsg").className = "msg err";
+        return;
+      }
       const vTotal = variantTotal();   // 有款式：总库存自动 = 各款式加起来
       const stockText = vTotal === undefined ? $("rstock").value.trim() : (vTotal == null ? "" : String(vTotal));
       const data = {
