@@ -43,7 +43,6 @@ a { color: #db2777; text-decoration: none; }
 }
 :root[data-theme="dark"] .side, :root[data-theme="dark"] .side-scroll, :root[data-theme="dark"] .side-foot { background: #070b16; }
 :root[data-theme="dark"] .side { border-right: 1px solid #1e293b; }
-.side a.theme-btn { font-size: .84rem; }
 .side-top { padding: 18px 18px 14px; border-bottom: 1px solid #1e293b; }
 .side-brand { color: #fff; font-weight: 700; font-size: .95rem; display: block; }
 .side-brand small { display: block; color: #94a3b8; font-weight: 500; font-size: .76rem; margin-top: 2px; }
@@ -69,14 +68,50 @@ a { color: #db2777; text-decoration: none; }
 .side a.side-link .tx { flex: 1; min-width: 0; }
 .side a.side-link:hover { color: #fff; background: #1e293b; }
 .side a.side-link.active { color: #fff; background: #db2777; }
-.side-foot { padding: 12px 10px 16px; border-top: 1px solid #1e293b; display: flex; flex-direction: column; gap: 4px; }
-.side a.club-switch {
-  display: block; text-align: center; font-weight: 700; font-size: .84rem; padding: 8px 10px;
-  border-radius: 8px; color: #fff; background: #334155; margin-bottom: 6px;
-}
-.side a.club-open { background: #16a34a; }
-.side a.club-closed { background: #dc2626; }
+.side-foot { padding: 8px 10px 10px; border-top: 1px solid #1e293b; display: flex; flex-direction: column; gap: 2px; }
 .side-scrim { display: none; }
+
+/* ===== ⚙️ 齿轮设定（2026-12-02）：会员俱乐部开关 + 白色 / 暗黑模式 ===== */
+.gear-wrap { position: relative; display: inline-flex; }
+.gear-wrap.is-fixed { position: fixed; top: 12px; right: 16px; z-index: 40; }
+body.gear-fixed #app .container { margin-top: 56px; }   /* 没有 gearSlot 的页面：内容往下一点，不被齿轮挡住 */
+.gear { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1rem; cursor: pointer; }
+.gear:hover { border-color: #db2777; }
+.gdot { position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; box-shadow: 0 0 0 2px var(--card); }
+.gdot.on { background: #16a34a; } .gdot.off { background: #dc2626; }
+.gmenu { position: absolute; right: 0; top: calc(100% + 6px); width: 290px; background: var(--card); border: 1px solid var(--line2);
+  border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.25); padding: 6px; z-index: 60; text-align: left; }
+.gmenu[hidden] { display: none; }
+.gmenu .gi { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 8px; font-size: .86rem; font-weight: 600; color: var(--ink); }
+.gmenu .gt { min-width: 0; }
+.gmenu .gk { display: block; font-size: .72rem; font-weight: 500; color: var(--muted); margin-top: 1px; }
+.gmenu hr { border: 0; border-top: 1px solid var(--soft); margin: 2px 6px; }
+.gpill { flex-shrink: 0; white-space: nowrap; font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--soft2); color: var(--ink); cursor: pointer; }
+.gpill:hover { border-color: #db2777; }
+.gpill.go { background: #16a34a; border-color: #16a34a; color: #fff; }
+/* 手机：放在顶部黑色栏，「实时」右边 */
+.side-top .gear-wrap { margin-left: 8px; }
+.side-top .gear { background: #1e293b; border-color: #334155; color: #fff; width: 38px; height: 38px; }
+.side-top .gdot { box-shadow: 0 0 0 2px #1e293b; }
+.side-top .gmenu { position: fixed; top: 58px; right: 10px; width: min(300px, calc(100vw - 20px)); }
+
+/* ===== 📱 Mochii Hub / 🧰 工具与控制台：在右边框里打开（hub.html / tools.html）===== */
+.frame-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: none !important;
+  margin: 0 !important; padding: 14px 16px !important; }
+.frame-page .frame-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.frame-page .frame-head h2 { font-size: 1.2rem; color: var(--ink); }
+.frame-page .frame-head p { font-size: .8rem; color: var(--muted); margin-top: 1px; }
+.frame-page .frame-head .right { display: flex; align-items: center; gap: 6px; }
+.frame-page .newtab { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 8px; font-size: .8rem; font-weight: 600;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); }
+.frame-page .newtab:hover { border-color: #db2777; color: #db2777; }
+.frame-page iframe { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+@media (max-width: 899px) {
+  .frame-page { height: calc(100vh - 54px); height: calc(100dvh - 54px); padding: 10px !important; }
+  .frame-page .frame-head p { display: none; }
+}
 body.has-side #app { padding-left: 228px; }
 
 @media (max-width: 899px) {
@@ -101,8 +136,8 @@ body.has-side #app { padding-left: 228px; }
     position: fixed; left: 0; width: 260px; max-width: 82vw; background: var(--navy);
     transform: translateX(-105%); transition: transform .22s ease; z-index: 52;
   }
-  .side-scroll { top: 54px; bottom: 224px; border-top: 1px solid #1e293b; }
-  .side-foot { bottom: 0; height: 224px; justify-content: flex-end; }
+  .side-scroll { top: 54px; bottom: 140px; border-top: 1px solid #1e293b; }
+  .side-foot { bottom: 0; height: 140px; justify-content: flex-end; }
   body.side-open .side-scroll, body.side-open .side-foot { transform: none; }
   body.side-open .side-scrim { display: block; position: fixed; inset: 54px 0 0 0; background: rgba(15,23,42,.45); z-index: 51; }
   body.side-open { overflow: hidden; }
