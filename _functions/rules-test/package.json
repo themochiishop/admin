@@ -1,9 +1,10 @@
 {
   "name": "mochii-rules-test",
   "private": true,
-  "description": "Firestore 规则测试（官方模拟器）",
+  "description": "Firestore / Storage 规则测试（官方模拟器）",
   "scripts": {
-    "test": "node --test --test-concurrency=1 rules.test.js"
+    "test": "node --test --test-concurrency=1 rules.test.js",
+    "test:storage": "node --test --test-concurrency=1 storage.test.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
