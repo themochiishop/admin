@@ -570,8 +570,10 @@ export function renderAdminNav(active) {
 }
 
 // ---------- ⚙️ 齿轮设定（2026-12-02）：会员俱乐部开关 + 白色 / 暗黑模式 ----------
-// 位置：页面有 <span id="gearSlot"> 就放那里（总览：刷新按钮旁边）；没有就固定在右上角；手机放在顶部黑色栏最右边
+// 位置：只在总览（页面有 <span id="gearSlot">，刷新按钮旁边）；其他页面不显示（2026-12-02），在总览切换后全部页面都生效
 function renderGear() {
+  const slot = document.getElementById("gearSlot");
+  if (!slot) return;
   const wrap = document.createElement("div");
   wrap.className = "gear-wrap";
   wrap.id = "gearWrap";
@@ -588,18 +590,7 @@ function renderGear() {
         <button type="button" class="gpill" id="themeBtn">切换</button>
       </div>
     </div>`;
-  const place = () => {
-    const mobile = matchMedia("(max-width: 899px)").matches;
-    const slot = document.getElementById("gearSlot");
-    const target = mobile ? document.querySelector(".side-top") : (slot || document.body);
-    document.body.classList.toggle("gear-fixed", !mobile && !slot);
-    wrap.classList.toggle("is-fixed", !mobile && !slot);
-    if (target && wrap.parentNode !== target) target.appendChild(wrap);
-  };
-  place();
-  matchMedia("(max-width: 899px)").addEventListener("change", place);
-  // 总览的 gearSlot 在页面 HTML 里，渲染菜单时已经存在；保险起见页面载入完再放一次
-  window.addEventListener("load", place);
+  slot.appendChild(wrap);
 
   const menu = wrap.querySelector("#gearMenu"), btn = wrap.querySelector("#gearBtn");
   const show = on => { menu.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false"); };
