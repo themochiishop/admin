@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/jpeg" href="../logo.png">
+  <title>工具与控制台 · 会员系统 Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <div id="gate" class="gate"><div class="gate-card"><p>载入中…</p></div></div>
+
+  <!-- 🧰 工具与控制台放在右边打开（2026-12-02）。在框里点「进入会员系统」等链接，会员系统的页面会自动跳回整个视窗 -->
+  <div id="app" class="hidden">
+    <header id="adminHeader"></header>
+
+    <div class="container frame-page">
+      <div class="frame-head">
+        <div>
+          <h2>🧰 工具与控制台</h2>
+          <p>在这里直接用控制台，左边菜单不会消失。</p>
+        </div>
+        <div class="right">
+          <a class="newtab" href="../" target="_blank" rel="noopener">↗ 用新分页打开</a>
+          <span id="gearSlot"></span>
+        </div>
+      </div>
+      <iframe id="frame" title="工具与控制台"></iframe>
+    </div>
+  </div>
+
+  <script type="module">
+    import { requireAdmin, renderAdminNav } from "./js/admin-common.js";
+    renderAdminNav("tools");
+    // 登录确认后才载入，避免没权限的人先看到框里的内容
+    requireAdmin(() => {
+      const f = document.getElementById("frame");
+      if (!f.src) f.src = "../";
+    });
+  </script>
+</body>
+</html>
