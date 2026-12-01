@@ -309,6 +309,29 @@
       body.fit.arranging .action-grid { padding: 6px; }
     }
 
+    /* 🧰 在会员系统右边的框里（body.framed）：一屏 + 卡片压紧（2026-12-02）*/
+    @media (min-width: 900px) and (min-height: 480px) {
+      body.fit.framed { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+      body.fit.framed header { padding: 8px 16px; }
+      body.fit.framed .admin-container { flex: 1; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 10px 14px; display: flex; flex-direction: column; }
+      body.fit.framed .dashboard-header { padding: 6px 14px; margin-bottom: 8px; display: flex; align-items: baseline; gap: 12px; flex-shrink: 0; }
+      body.fit.framed .dashboard-header h3 { font-size: 1rem; margin: 0; white-space: nowrap; }
+      body.fit.framed .dashboard-header p { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+      body.fit.framed .arr-btn { float: none; order: 3; margin: 0; }
+      body.fit.framed .groups { flex: 1; min-height: 0; display: grid; gap: 12px; }
+      body.fit.framed .group { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+      body.fit.framed .group-title, body.fit.framed .group:first-of-type .group-title { margin: 0 0 6px; }
+      body.fit.framed .action-grid { flex: 1; min-height: 0; gap: 8px; }
+      body.fit.framed .card { padding: 10px 12px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+      body.fit.framed .card-icon { width: 28px; height: 28px; font-size: .95rem; margin-bottom: 4px; border-radius: 8px; }
+      body.fit.framed .card-title { font-size: .92rem; margin-bottom: 2px; }
+      body.fit.framed .card-desc { font-size: .74rem; margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      body.fit.framed .card-btn { padding: 6px 10px; font-size: .82rem; margin-top: auto; }
+      body.fit.framed .claim-link { padding: 2px 9px; font-size: .74rem; }
+      @media (max-height: 700px) { body.fit.framed .card-desc { -webkit-line-clamp: 1; } }
+      body.fit.framed footer, body.fit.framed #emptyAll[hidden] { display: none; }
+    }
+
     @media (max-width: 640px) {
       header { padding: 10px 14px; }
       .user-chip .em, .nav-links a.home .tx, .hd-btn .tx { display: none; }
@@ -538,8 +561,10 @@
       // 🖥 一屏：每组几栏，卡片高度平均分配（最多 3 排）
       function fit() {
         // 放在会员系统「🧰 工具与控制台」右边的框里时：不用一屏模式（框比较矮，卡片的按钮会被裁掉），改成正常高度、在框里上下滑
+        // 放在会员系统「🧰 工具与控制台」右边的框里：一样一屏，但卡片压紧一点（框比较矮）
         const framed = window.top !== window.self;
-        document.body.classList.toggle("fit", !framed);
+        document.body.classList.add("fit");
+        document.body.classList.toggle("framed", framed);
         const gs = groups();
         let rows = 1;
         const cols = gs.map(g => {
@@ -550,7 +575,7 @@
           rows = Math.max(rows, Math.ceil(Math.max(n, 1) / c));
           return show ? c : 0;
         });
-        const wide = !framed && window.matchMedia("(min-width: 1100px) and (min-height: 620px)").matches;
+        const wide = window.matchMedia(framed ? "(min-width: 900px) and (min-height: 480px)" : "(min-width: 1100px) and (min-height: 620px)").matches;
         $("groups").style.gridTemplateColumns = wide ? cols.filter(Boolean).map(c => c + "fr").join(" ") : "";
         gs.forEach((g, i) => {
           const grid = gridOf(g);
@@ -634,6 +659,7 @@
         apply(); paintHidden(); fit();
       });
       window.addEventListener("resize", fit);
+      window.addEventListener("load", fit);   // 在框里时，框的大小可能载入后才定好
       apply(); fit();
       return { refresh() { apply(); fit(); if (arranging) paintHidden(); } };
     })();
