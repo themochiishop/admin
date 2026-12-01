@@ -18,6 +18,14 @@
     .dlv input { width: auto; margin: 3px 0 0; }
     .dlv b { display: block; font-size: .92rem; }
     .dlv span { font-size: .8rem; color: var(--muted); }
+    /* 🛍️ 从商城选礼物 */
+    .src-pick { display: flex; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap; }
+    .src-pick label { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px; cursor: pointer; margin: 0; font-size: .88rem; }
+    .src-pick label:has(input:checked) { border-color: #db2777; background: var(--pink-bg); }
+    .src-pick input { width: auto; margin: 0; }
+    .shop-pv { display: flex; gap: 12px; align-items: center; margin: 2px 0 10px; }
+    .shop-pv img, .shop-pv .ph { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; border: 1px solid var(--line); flex: none; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
+    .g-img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; border: 1px solid var(--line); float: right; margin: 0 0 6px 10px; }
     .g-split { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 16px; align-items: start; margin-top: 12px; }
     .g-list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; max-height: calc(100vh - 140px); overflow-y: auto; position: sticky; top: 16px; }
     .g-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--soft); background: transparent; cursor: pointer; color: var(--ink); font-size: .86rem; }
@@ -62,7 +70,18 @@
         <form id="addForm" style="margin-top:12px">
           <label>会员（可以选好几位，或贴上一串用户名）</label>
           <div id="picker"></div>
-          <label>礼物名称 <input id="fGift" required maxlength="60" placeholder="例如：Mochii 钥匙圈"></label>
+          <div class="src-pick hidden" id="fSrcBox">
+            <label><input type="radio" name="fSrc" value="text" checked> ✍️ 自己填礼物名称</label>
+            <label><input type="radio" name="fSrc" value="shop"> 🛍️ 从商城选（会扣商城库存）</label>
+          </div>
+          <label id="fGiftBox">礼物名称 <input id="fGift" maxlength="60" placeholder="例如：Mochii 钥匙圈"></label>
+          <div id="fShopBox" class="hidden">
+            <div class="grid2">
+              <label>商城礼物（只列实体奖品）<select id="fReward"><option value="">— 请选择 —</option></select></label>
+              <label id="fVarBox" class="hidden">款式<select id="fVar"></select></label>
+            </div>
+            <div class="shop-pv" id="fShopPv"></div>
+          </div>
           <label>原因 / 给会员的留言（选填，会员看得到）</label>
           <div id="fNote"></div>
           <label style="margin-top:10px">配送方式</label>
@@ -170,24 +189,71 @@
     }
     document.querySelectorAll('input[name="fDlv"]').forEach(r => r.addEventListener("change", paintAddForm));
     const addMsg = (t, cls = "") => { $("addMsg").textContent = t; $("addMsg").className = "msg " + cls; };
+
+    // ---------- 🛍️ 从商城选礼物（只有店主；后端也会挡）----------
+    let shopGifts = [];
+    const srcOf = () => (document.querySelector('input[name="fSrc"]:checked') || {}).value || "text";
+    const varsOf = r => Object.entries(r.variants || {}).filter(([, v]) => v && v.name)
+      .map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const stockTxt = n => typeof n === "number" ? `剩 ${Math.max(n, 0)}` : "不限";
+    async function loadShopGifts() {
+      try {
+        shopGifts = (await getDocs(collection(db, "rewards"))).docs.map(d => ({ id: d.id, ...d.data() }))
+          .filter(r => r.type !== "coupon")
+          .sort((a, b) => (b.active === true) - (a.active === true) || String(a.name).localeCompare(String(b.name)));
+      } catch (e) { console.warn("rewards", e); shopGifts = []; }
+      $("fReward").innerHTML = `<option value="">— 请选择 —</option>` + shopGifts.map(r => {
+        const vs = varsOf(r);
+        const st = vs.length ? `${vs.length} 款` : stockTxt(r.stock);
+        return `<option value="${esc(r.id)}">${esc(r.name)}（${st}）${r.active === true ? "" : " · 未上架"}</option>`;
+      }).join("");
+    }
+    function paintShop() {
+      const shop = srcOf() === "shop";
+      $("fGiftBox").classList.toggle("hidden", shop);
+      $("fShopBox").classList.toggle("hidden", !shop);
+      const r = shopGifts.find(x => x.id === $("fReward").value);
+      const vs = r ? varsOf(r) : [];
+      $("fVarBox").classList.toggle("hidden", !vs.length);
+      if (vs.length) {
+        const keep = $("fVar").value;
+        $("fVar").innerHTML = `<option value="">— 请选择款式 —</option>` + vs.map(v =>
+          `<option value="${esc(v.id)}" ${v.id === keep ? "selected" : ""} ${typeof v.stock === "number" && v.stock <= 0 ? "disabled" : ""}>${esc(v.name)}（${stockTxt(v.stock)}）</option>`).join("");
+      }
+      const v = vs.find(x => x.id === $("fVar").value);
+      const img = (v && v.image) || (r && r.image) || "";
+      $("fShopPv").innerHTML = r ? `${img ? `<img src="${esc(img)}" alt="">` : `<span class="ph">🎁</span>`}
+        <div><b>${esc(r.name)}${v ? " · " + esc(v.name) : ""}</b><div class="meta">库存：${vs.length ? (v ? stockTxt(v.stock) : "请选款式") : stockTxt(r.stock)} · 送几位就扣几个</div></div>` : "";
+    }
+    document.querySelectorAll('input[name="fSrc"]').forEach(x => x.addEventListener("change", paintShop));
+    $("fReward").addEventListener("change", () => { $("fVar").innerHTML = ""; paintShop(); });
+    $("fVar").addEventListener("change", paintShop);
     $("addForm").addEventListener("submit", async e => {
       e.preventDefault();
-      const giftName = $("fGift").value.trim();
+      const shop = srcOf() === "shop";
+      const sr = shop ? shopGifts.find(x => x.id === $("fReward").value) : null;
+      const sv = sr ? varsOf(sr).find(x => x.id === $("fVar").value) : null;
+      const giftName = shop ? (sr ? sr.name + (sv ? " · " + sv.name : "") : "") : $("fGift").value.trim();
       if (!picked.length) return addMsg("请选择会员", "err");
+      if (shop && !sr) return addMsg("请选择商城礼物", "err");
+      if (shop && varsOf(sr).length && !sv) return addMsg("请选择款式", "err");
       if (!giftName) return addMsg("请填写礼物名称", "err");
+      const left = sr ? (sv ? sv.stock : sr.stock) : null;
+      if (typeof left === "number" && left < picked.length) return addMsg(`库存不够：剩 ${Math.max(left, 0)} 个，要送 ${picked.length} 位`, "err");
       const dlv = dlvOf(), days = Number($("fDays").value), link = dlv === "withOrder" && picked.length === 1 ? $("fLink").value : "";
       const n = readNoteBox($("fNote"));
       const notify = $("fNotify").checked;
       if (!await previewSend({ title: notify ? "送小礼物并通知会员" : "送小礼物（不通知）", to: picker.names(), okText: "🎁 确认送出",
-        rows: [["礼物", giftName], ["配送方式", DLV[dlv]], ["期限", dlv === "separate" ? "" : days ? `${days} 天` : "不过期"], ["指定订单", link]],
+        rows: [["礼物", (shop ? "🛍️ " : "") + giftName], ["商城库存", typeof left === "number" ? `${left} → ${left - picked.length}` : ""], ["配送方式", DLV[dlv]], ["期限", dlv === "separate" ? "" : days ? `${days} 天` : "不过期"], ["指定订单", link]],
         note: n })) return;
       $("addBtn").disabled = true;
       try {
         const nf = noteFields(n);
-        const r = await call("manualCreate", { uids: picked, giftName, note: nf.note, noteI18n: nf.noteI18n,
+        const r = await call("manualCreate", { uids: picked, ...(shop ? { rewardId: sr.id, variantId: sv ? sv.id : undefined } : { giftName }), note: nf.note, noteI18n: nf.noteI18n,
           delivery: dlv, days: dlv === "separate" ? 0 : days, linkedOrder: link || undefined, notify });
         logAdmin("prize", `送小礼物「${giftName}」给 ${picker.names()}（${DLV[dlv]}）`, "gifts.html");
         addMsg(`✅ 已送出 ${r.ids.length} 份`, "ok");
+        if (shop) await loadShopGifts().then(paintShop);   // 库存更新
         picker.clear(); $("fGift").value = ""; $("fNote").innerHTML = noteBoxHTML({ placeholder: "例如：谢谢你推荐朋友！（选填）" });
         tab = "pending"; paintTabs();
         if (r.ids && r.ids[0]) selId = r.ids[0];
@@ -257,7 +323,8 @@
       }
       return `<div class="item" data-id="${esc(g.id)}">
         <div class="item-head"><div style="min-width:0">
-          <div class="item-title">🎁 ${esc(g.giftName)} <span class="tag ${ST_TAG[g.status] || ""}">${ST[g.status] || g.status}</span> <span class="tag">${DLV[dlv]}</span></div>
+          ${g.giftImage ? `<img class="g-img" src="${esc(g.giftImage)}" alt="">` : ""}
+          <div class="item-title">🎁 ${esc(g.giftName)} <span class="tag ${ST_TAG[g.status] || ""}">${ST[g.status] || g.status}</span> <span class="tag">${DLV[dlv]}</span>${g.rewardId ? ` <span class="tag">🛍️ 商城礼物</span>` : ""}</div>
           <div class="meta"><a href="member.html?uid=${encodeURIComponent(g.uid)}">${esc(g.name || "(会员)")}</a> · 添加 ${fmtDate(toDate(g.createdAt), true)}</div>
           ${g.note ? `<div class="meta">留言：${noteBadge(g.note, g.noteI18n)}</div>` : ""}
         </div><code class="rno">${code(g.id)}</code></div>
@@ -305,7 +372,7 @@
           <div class="row2" style="margin-top:8px"><select data-f="carrier">${carrierOptions("spx")}</select><input data-f="trackingNo" placeholder="运单号"></div>
           <input data-f="trackingUrl" placeholder="查询链接（选好公司会自动生成）" style="margin-top:6px">`, "doShip", "🚚 确认已寄出");
       } else if (act === "void") {
-        html = boxHTML("作废这份小礼物", `<input data-f="voidNote" maxlength="100" placeholder="原因（选填，只在后台看得到）" style="margin-top:6px">`, "doVoid", "确认作废");
+        html = boxHTML("作废这份小礼物", `${g.stockTaken ? `<div class="meta" style="margin:4px 0">🛍️ 作废后商城库存会加回 1 个</div>` : ""}<input data-f="voidNote" maxlength="100" placeholder="原因（选填，只在后台看得到）" style="margin-top:6px">`, "doVoid", "确认作废");
       }
       $("box").innerHTML = html;
       if (act === "ship" && dlv === "separate") {
@@ -364,7 +431,7 @@
       }
       if (act === "doVoid") { op = "void"; data.note = v("voidNote"); log = "作废"; }
       if (act === "unship") { if (!await confirmSimple(`把「${g.giftName}」改回待寄？（运单资料会清掉）`)) return; op = "unship"; log = "取消寄出"; }
-      if (act === "restore") { if (!await confirmSimple(`恢复「${g.giftName}」为待寄？之后不会自动作废。`)) return; op = "restore"; log = "恢复为待寄"; }
+      if (act === "restore") { if (!await confirmSimple(`恢复「${g.giftName}」为待寄？之后不会自动作废。${g.rewardId && !g.stockTaken ? "\n🛍️ 会再扣商城库存 1 个（库存不够就不能恢复）" : ""}`)) return; op = "restore"; log = "恢复为待寄"; }
       if (!op) return;
       item.querySelectorAll("button").forEach(x => x.disabled = true);
       try {
@@ -373,8 +440,13 @@
       } catch (err) { alert("操作失败：" + errText(err)); item.querySelectorAll("button").forEach(x => x.disabled = false); }
     });
 
-    requireAdmin(async () => {
+    requireAdmin(async user => {
       trackTpl = await loadCarriers();
+      // 🛍️ 从商城选礼物：只有店主看得到这个选项
+      if (user && user.emailVerified && String(user.email || "").toLowerCase() === "mail@themochiishop.com") {
+        $("fSrcBox").classList.remove("hidden");
+        loadShopGifts().then(paintShop);
+      }
       // 只看手动指定的（抽奖的小礼物在领奖追踪）；有变动会自动更新
       onSnapshot(query(collection(db, "smallGifts"), where("batchId", "==", "manual")), snap => {
         gifts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
