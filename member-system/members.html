@@ -8,10 +8,9 @@
   <link rel="stylesheet" href="css/admin.css">
   <script src="js/theme.js"></script>
   <style>
-    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
-    .stat-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-    .stat-box .n { font-size: 1.6rem; font-weight: 800; color: var(--ink); }
-    .stat-box .l { font-size: .8rem; color: var(--muted); }
+    .stat-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    .stat-box .n { font-weight: 800; color: var(--ink); }
+    .stat-box .l { color: var(--muted); }
     .table-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: .88rem; }
     th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--soft); white-space: nowrap; }
@@ -41,6 +40,44 @@
       td.c-tier, td.c-contact, td.c-join { grid-column: 1 / -1; }
       td.c-tier .m-sm, td.c-join .m-sm { display: inline; margin-left: 6px; }
     }
+    /* ===== 2026-12-02：上部卡片字体小号；电脑一屏（卡片一排在左、搜索排序在右、下面会员列表占满并在里面滚）===== */
+    .mm-top { display: flex; gap: 10px; align-items: stretch; margin-bottom: 12px; }
+    .mm-top .page-head { margin: 0; padding: 10px 14px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; flex-wrap: nowrap; }
+    .mm-top .page-head h2 { font-size: 1.05rem; }
+    .mm-top .page-head p { font-size: .72rem; }
+    .mm-top .page-head .btn { padding: 4px 10px; font-size: .76rem; }
+    .stats-row { display: flex; gap: 10px; margin: 0; }
+    .stat-box { padding: 10px 14px; min-width: 104px; display: flex; flex-direction: column; justify-content: center; }
+    .stat-box .n { font-size: 1.2rem; line-height: 1.2; white-space: nowrap; }
+    .stat-box .n small { font-size: .7rem; font-weight: 600; color: var(--muted); }
+    .stat-box .l { font-size: .7rem; white-space: nowrap; }
+    .mm-top .toolbar { flex: 1; min-width: 220px; margin: 0; flex-direction: column; flex-wrap: nowrap; gap: 8px; justify-content: center; }
+    .mm-top .toolbar input, .mm-top .toolbar select { width: 100%; min-width: 0; padding: 8px 12px; font-size: .84rem; }
+    @media (min-width: 900px) and (min-height: 560px) {
+      body.has-side #app { height: 100vh; }
+      .container.mm-page { max-width: none; height: 100vh; margin: 0; padding: 14px 18px; display: flex; flex-direction: column; }
+      .mm-page .table-wrap { flex: 1; min-height: 0; overflow: auto; }
+      .mm-page thead th { position: sticky; top: 0; z-index: 1; }
+    }
+    @media (max-width: 899px) {
+      .mm-top { flex-direction: column; }
+      .mm-top .page-head { flex-direction: row; align-items: center; justify-content: space-between; }
+      .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .stat-box { min-width: 0; padding: 8px 8px; }
+      .stat-box .n { font-size: 1rem; }
+      .stat-box .l { font-size: .66rem; white-space: normal; line-height: 1.3; }
+      .mm-top .toolbar select { width: auto; align-self: flex-start; }
+    }
+    /* 手机：盖过 admin.css 的 #app 通用设定，保持小号字 */
+    @media (max-width: 600px) {
+      #app .mm-top .page-head { margin: 0; padding: 10px 14px; }
+      #app .mm-top .page-head h2 { font-size: 1.05rem; }
+      #app .mm-top .page-head p { font-size: .72rem; }
+      #app .mm-top .stats-row { margin: 0; gap: 6px; }
+      #app .mm-top .stat-box { padding: 8px 12px; }
+      #app .mm-top .stat-box .n { font-size: 1.05rem; }
+      #app .mm-top .stat-box .l { font-size: .68rem; }
+    }
   </style>
 </head>
 <body>
@@ -49,7 +86,9 @@
   <div id="app" class="hidden">
     <header id="adminHeader"></header>
 
-    <div class="container">
+    <div class="container mm-page">
+      <!-- 2026-12-02：上面一排 = 标题卡 + 4 张数字卡 + 搜索 / 排序；下面会员列表（电脑：占满、在里面滚）-->
+      <div class="mm-top">
       <div class="page-head">
         <div>
           <h2>会员管理</h2>
@@ -76,6 +115,7 @@
           <option value="acct:1">绑定账号（A → Z）</option>
           <option value="name:1">称呼（A → Z）</option>
         </select>
+      </div>
       </div>
 
       <div class="table-wrap">
@@ -154,7 +194,7 @@
       // 统计不算内部会员
       const real = rows.filter(r => !r.internal);
       const nInternal = rows.length - real.length;
-      $("sMembers").textContent = real.length.toLocaleString() + (nInternal ? `（另有内部 ${nInternal}）` : "");
+      $("sMembers").innerHTML = real.length.toLocaleString() + (nInternal ? `<small>（内部 ${nInternal}）</small>` : "");
       $("sBound").textContent = real.filter(r => r.bindings.length).length.toLocaleString();
       $("sAvail").textContent = real.reduce((s, r) => s + r.spendable, 0).toLocaleString();
       $("sPending").textContent = real.reduce((s, r) => s + r.pending, 0).toLocaleString();
