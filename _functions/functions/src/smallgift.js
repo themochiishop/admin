@@ -17,9 +17,13 @@
 //     linkedOrder|null（指定随哪一张单寄）, deadline|null, noExpire, status, createdAt, … }
 //   寄出：随单 → sentOrder + shipping { withOrder, orderNo, via }；单独寄 → shipping { carrier…, trackingNo, trackingUrl, address, via: "admin" }
 //   每日检查：单独寄的不会过期；过期通知用「店主送的」文字（不是抽奖）
+//
+// 🛍️ 从商城选礼物（2026-12-01，只有店主）：多了 rewardId, variantId?, variantName?, giftImage?, stockTaken
+//   送出时扣商城库存（有款式扣那一款）；作废（手动 / 过期）加回；恢复时再扣一次（库存不够就不能恢复）
+//   stockTaken = 这份现在有没有占着 1 个库存
 "use strict";
 
-const { Timestamp } = require("firebase-admin/firestore");
+const { Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { NmError, OWNER_EMAIL } = require("./core");
 
 const DAY = 86400000;
@@ -199,21 +203,59 @@ async function loadGift(db, id) {
   if (!snap.exists) fail("sg/not-found", "找不到这份小礼物", "not-found");
   return { ref, g: snap.data() };
 }
+// 🛍️ 商城库存：这份小礼物占着的 1 个库存加回去（奖品被删了就不用加）
+async function giveBackStock(tx, db, g) {
+  if (!g.rewardId || g.stockTaken !== true) return false;
+  const rRef = db.collection("rewards").doc(g.rewardId);
+  const rs = await tx.get(rRef);
+  if (!rs.exists) return true;
+  const r = rs.data(), upd = {};
+  if (typeof r.stock === "number") upd.stock = FieldValue.increment(1);
+  const v = g.variantId && r.variants ? r.variants[g.variantId] : null;
+  if (v && typeof v.stock === "number") upd[`variants.${g.variantId}.stock`] = FieldValue.increment(1);
+  if (Object.keys(upd).length) tx.update(rRef, upd);
+  return true;
+}
 async function sgVoid(db, ctx, data) {
   const who = await requirePerm(db, ctx, ["claims", "pack", "prizes"]);
-  const { ref, g } = await loadGift(db, data.id);
-  if (g.status !== "pending") fail("sg/state", "只有待寄的小礼物可以作废");
+  const { ref } = await loadGift(db, data.id);
   const note = String(data.note || "").trim().slice(0, 100);
-  await ref.update({ status: "voided", voidReason: "manual", voidNote: note, voidedAt: tsOf(nowMs(ctx)), voidedBy: "staff" });
+  await db.runTransaction(async tx => {
+    const g = (await tx.get(ref)).data();
+    if (g.status !== "pending") fail("sg/state", "只有待寄的小礼物可以作废");
+    const back = await giveBackStock(tx, db, g);
+    tx.update(ref, { status: "voided", voidReason: "manual", voidNote: note, voidedAt: tsOf(nowMs(ctx)), voidedBy: "staff",
+      ...(back ? { stockTaken: false } : {}) });
+  });
   return { ok: true };
 }
 // 恢复：作废 → 待寄；之后每日检查不再自动作废（noExpire）
+//   从商城选的礼物：再扣 1 个库存；库存不够就不能恢复（奖品被删了就不扣）
 async function sgRestore(db, ctx, data) {
   const who = await requirePerm(db, ctx, ["claims", "pack", "prizes"]);
-  const { ref, g } = await loadGift(db, data.id);
-  if (g.status !== "voided") fail("sg/state", "只有已作废的小礼物可以恢复");
-  await ref.update({ status: "pending", voidReason: null, voidNote: null, voidedAt: null, voidedBy: null,
-    noExpire: true, restoredBy: "staff", restoredAt: tsOf(nowMs(ctx)) });
+  const { ref } = await loadGift(db, data.id);
+  await db.runTransaction(async tx => {
+    const g = (await tx.get(ref)).data();
+    if (g.status !== "voided") fail("sg/state", "只有已作废的小礼物可以恢复");
+    const upd = { status: "pending", voidReason: null, voidNote: null, voidedAt: null, voidedBy: null,
+      noExpire: true, restoredBy: "staff", restoredAt: tsOf(nowMs(ctx)) };
+    if (g.rewardId && g.stockTaken !== true) {
+      const rRef = db.collection("rewards").doc(g.rewardId);
+      const rs = await tx.get(rRef);
+      if (rs.exists) {
+        const r = rs.data(), rUpd = {};
+        const v = g.variantId && r.variants ? r.variants[g.variantId] : null;
+        if (v && typeof v.stock === "number") {
+          if (v.stock < 1) fail("sg/stock", `商城「${g.giftName}」库存不够，不能恢复（请先到商城奖品补库存）`);
+          rUpd[`variants.${g.variantId}.stock`] = FieldValue.increment(-1);
+        } else if (!v && typeof r.stock === "number" && r.stock < 1) fail("sg/stock", `商城「${g.giftName}」库存不够，不能恢复（请先到商城奖品补库存）`);
+        if (typeof r.stock === "number") rUpd.stock = FieldValue.increment(-1);
+        if (Object.keys(rUpd).length) tx.update(rRef, rUpd);
+        upd.stockTaken = true;
+      }
+    }
+    tx.update(ref, upd);
+  });
   return { ok: true };
 }
 // 寄出：打包清单勾选 ✅（orderNo = 随哪一张单寄出）
@@ -271,7 +313,12 @@ async function sgDaily(db, ctx = {}) {
     const found = await hasNewOrder(db, g, created, deadline);
     if (found) { await d.ref.update({ orderFound: true, foundOrder: found }); r.hasOrder++; continue; }
     if (now > deadline) {
-      await d.ref.update({ status: "voided", voidReason: "expired", voidedAt: tsOf(now), voidedBy: "system" });
+      await db.runTransaction(async tx => {
+        const cur = (await tx.get(d.ref)).data();
+        if (!cur || cur.status !== "pending") return;
+        const back = await giveBackStock(tx, db, cur);   // 🛍️ 商城礼物：库存加回去
+        tx.update(d.ref, { status: "voided", voidReason: "expired", voidedAt: tsOf(now), voidedBy: "system", ...(back ? { stockTaken: false } : {}) });
+      });
       if (g.uid) await db.collection("memberMessages").add(message(g.uid, g.manual ? "mExpired" : "expired", { g: g.giftName, d: fmtMy(deadline) }, now));
       r.expired++;
     } else if (g.uid && deadline - now <= REMIND_DAYS * DAY && !g.remindedAt) {
@@ -311,14 +358,23 @@ async function orderOfMember(db, uid, orderNo) {
   return no;
 }
 // 新增：data { uids: [...], giftName, note?, noteI18n?, days?（没给 = 30 天；null / 0 = 不过期）, delivery?, linkedOrder?（只限一位会员）, notify? }
+//   🛍️ 从商城选：data.rewardId（+ variantId）代替 giftName，只有店主；名称 / 图片自动带入，扣商城库存
+const idOk = s => typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
+// 图片：Storage 链接直接用；旧的 base64 太大就不带（会员看到 🎁）
+const imgOk = u => typeof u === "string" && (/^https:\/\//.test(u) ? u.length <= 1000 : /^data:image\//.test(u) && u.length <= 150000);
 async function sgManualCreate(db, ctx, data = {}) {
-  await requirePerm(db, ctx, ["claims", "prizes"]);
+  const who = await requirePerm(db, ctx, ["claims", "prizes"]);
   const now = nowMs(ctx);
   const uids = [...new Set((Array.isArray(data.uids) ? data.uids : []).map(String))].filter(u => /^[A-Za-z0-9_-]{1,128}$/.test(u));
   if (!uids.length) fail("sg/no-member", "请选择会员", "invalid-argument");
   if (uids.length > MAX_MANUAL) fail("sg/too-many", `一次最多 ${MAX_MANUAL} 位会员`, "invalid-argument");
-  const giftName = String(data.giftName || "").trim();
-  if (!giftName || giftName.length > 60) fail("sg/bad-name", "请填写礼物名称（60 字以内）", "invalid-argument");
+  const fromShop = data.rewardId != null;
+  if (fromShop) {
+    if (!who.owner) fail("sg/owner-only", "只有店主可以从商城选礼物", "permission-denied");
+    if (!idOk(data.rewardId) || (data.variantId != null && !idOk(data.variantId))) fail("sg/bad-reward", "商城礼物资料不正确", "invalid-argument");
+  }
+  const giftName = fromShop ? "" : String(data.giftName || "").trim();
+  if (!fromShop && (!giftName || giftName.length > 60)) fail("sg/bad-name", "请填写礼物名称（60 字以内）", "invalid-argument");
   const delivery = data.delivery == null ? "withOrder" : DLV.includes(data.delivery) ? data.delivery : fail("sg/bad-dlv", "配送方式不正确", "invalid-argument");
   // 期限：没给 = 预设 30 天；0 或 null = 不过期；单独寄出不会过期
   const noExp = data.days === 0 || data.days === null || delivery === "separate";
@@ -338,18 +394,59 @@ async function sgManualCreate(db, ctx, data = {}) {
     names.set(uid, String((m.data() || {}).name || "").slice(0, 60));
   }
   const deadline = noExp ? null : now + days * DAY;
+  const base = (uid, name) => ({
+    batchId: "manual", manual: true, label: "", giftName: name, mode: "person", status: "pending",
+    uid, name: names.get(uid), platform: "", username: "", orderNos: [],
+    note, noteI18n, delivery, linkedOrder, deadline: deadline ? tsOf(deadline) : null, noExpire: noExp,
+    ...(linkedOrder ? { orderFound: true, foundOrder: linkedOrder } : {}),
+    createdAt: tsOf(now),
+  });
+  const newId = () => `manual__${now}_${Math.random().toString(36).slice(2, 8)}`;
   const ids = [];
-  for (const uid of uids) {
-    const id = `manual__${now}_${Math.random().toString(36).slice(2, 8)}`;
-    // 会员读得到自己的小礼物：不写员工 email（后台操作记录有）
-    await db.collection(COL.gifts).doc(id).set({
-      batchId: "manual", manual: true, label: "", giftName, mode: "person", status: "pending",
-      uid, name: names.get(uid), platform: "", username: "", orderNos: [],
-      note, noteI18n, delivery, linkedOrder, deadline: deadline ? tsOf(deadline) : null, noExpire: noExp,
-      ...(linkedOrder ? { orderFound: true, foundOrder: linkedOrder } : {}),
-      createdAt: tsOf(now),
+  let shownName = giftName;
+  if (fromShop) {
+    // 🛍️ 同一个 Transaction：检查库存够送这几位 → 扣库存 + 建立全部小礼物（不会超送）
+    const rRef = db.collection("rewards").doc(data.rewardId);
+    await db.runTransaction(async tx => {
+      const rs = await tx.get(rRef);
+      if (!rs.exists) fail("sg/no-reward", "找不到这个商城奖品", "not-found");
+      const r = rs.data();
+      if (r.type === "coupon") fail("sg/coupon", "优惠券请到「额外福利 › 直接派送」送");
+      const vars = r.variants || {};
+      const hasV = Object.values(vars).some(v => v && v.name);
+      let v = null;
+      if (hasV) {
+        if (!data.variantId || !vars[data.variantId] || !vars[data.variantId].name) fail("sg/variant", "请选择款式", "invalid-argument");
+        v = { id: data.variantId, ...vars[data.variantId] };
+      } else if (data.variantId) fail("sg/variant", "这个奖品没有款式", "invalid-argument");
+      const n = uids.length;
+      const left = v ? v.stock : r.stock;
+      if (typeof left === "number" && left < n) fail("sg/stock", `库存不够：${v ? "这一款" : "这个奖品"}剩 ${Math.max(left, 0)} 个，要送 ${n} 位`);
+      const name = String((r.name || "") + (v ? " · " + v.name : "")).trim().slice(0, 80) || "礼物";
+      const img = [v && v.image, r.image].find(imgOk) || "";
+      shownName = name;
+      const upd = {};
+      if (typeof r.stock === "number") upd.stock = FieldValue.increment(-n);
+      if (v && typeof v.stock === "number") upd[`variants.${v.id}.stock`] = FieldValue.increment(-n);
+      if (Object.keys(upd).length) tx.update(rRef, upd);
+      ids.length = 0;
+      for (const uid of uids) {
+        const id = newId();
+        tx.set(db.collection(COL.gifts).doc(id), { ...base(uid, name), rewardId: data.rewardId,
+          ...(v ? { variantId: v.id, variantName: String(v.name).slice(0, 40) } : {}),
+          ...(img ? { giftImage: img } : {}), stockTaken: true });
+        ids.push(id);
+      }
     });
-    ids.push(id);
+  } else {
+    for (const uid of uids) {
+      const id = newId();
+      // 会员读得到自己的小礼物：不写员工 email（后台操作记录有）
+      await db.collection(COL.gifts).doc(id).set(base(uid, giftName));
+      ids.push(id);
+    }
+  }
+  for (const uid of uids) {
     if (data.notify !== false) {
       const w = delivery === "separate"
         ? { zh: "会单独寄给你，寄出后这里会显示运单号。", en: "will be shipped to you separately — the tracking no. will show here once it's sent.", ms: "akan dihantar berasingan — nombor penjejakan akan dipaparkan di sini selepas dihantar." }
@@ -359,10 +456,10 @@ async function sgManualCreate(db, ctx, data = {}) {
       const n = noteI18n || note ? { zh: (noteI18n && noteI18n.zh) || note ? "\n" + ((noteI18n && noteI18n.zh) || note) : "",
         en: (noteI18n && noteI18n.en) || note ? "\n" + ((noteI18n && noteI18n.en) || note) : "",
         ms: (noteI18n && noteI18n.ms) || note ? "\n" + ((noteI18n && noteI18n.ms) || note) : "" } : "";
-      await db.collection("memberMessages").add(message(uid, "manual", { g: giftName, w, n }, now));
+      await db.collection("memberMessages").add(message(uid, "manual", { g: shownName, w, n }, now));
     }
   }
-  return { ok: true, ids };
+  return { ok: true, ids, giftName: shownName };
 }
 // 只能改手动指定、还没寄出的
 async function loadManual(db, id) {
