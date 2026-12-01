@@ -12,8 +12,13 @@ const INC = FieldValue.increment(1).constructor;
 function applyPatch(old, patch, merge) {
   const out = merge || old ? { ...(old || {}) } : {};
   for (const [k, v] of Object.entries(patch)) {
-    if (v && v.constructor === INC) out[k] = (Number(out[k]) || 0) + (v.operand ?? v._operand ?? 0);
-    else out[k] = v;
+    // "variants.v1.stock" 这种点号路径：改到里面那一层（只有 update / merge 才会用到）
+    const path = (merge || old) && k.includes(".") ? k.split(".") : [k];
+    let o = out;
+    for (const p of path.slice(0, -1)) { o[p] = { ...(o[p] || {}) }; o = o[p]; }
+    const last = path[path.length - 1];
+    if (v && v.constructor === INC) o[last] = (Number(o[last]) || 0) + (v.operand ?? v._operand ?? 0);
+    else o[last] = v;
   }
   return merge || old ? out : patch;
 }
@@ -359,4 +364,95 @@ test("✋ 每日：单独寄出的不过期；随单的过期通知不提抽奖"
   assert.equal(db.data.get("smallGifts/" + b).status, "pending");
   const m = msgs(db).find(x => x.i18n.zh.title === "小礼物已作废");
   assert.ok(m && !m.i18n.zh.body.includes("抽奖"));
+});
+
+// ---------- 🛍️ 从商城选礼物（2026-12-01）----------
+const SHOP = () => ({
+  ...MSEED(),
+  "rewards/plain": { name: "Mochii 钥匙圈", type: "gift", stock: 3, image: "https://firebasestorage.googleapis.com/x.webp", active: true },
+  "rewards/dc": { name: "Glass Bead DreamCatchers", type: "gift", stock: 3, image: "https://firebasestorage.googleapis.com/main.webp",
+    variants: { v1: { name: "01-Apple-Green", stock: 2, image: "https://firebasestorage.googleapis.com/v1.webp" }, v2: { name: "02-Pink", stock: 1, image: "" } } },
+  "rewards/nolimit": { name: "贴纸", type: "gift", stock: null, image: "data:image/webp;base64," + "A".repeat(200000) },
+  "rewards/cp": { name: "RM5 优惠券", type: "coupon", stock: 10 },
+});
+const ms = (db, ctx, extra = {}) => sg.sgManualCreate(db, { ...ctx, now: T0 }, { uids: ["u1"], ...extra });
+const rw = (db, id) => db.data.get("rewards/" + id);
+
+test("🛍️ 商城礼物：只有店主；优惠券不行；有款式要选款式", async () => {
+  const db = fakeDb(SHOP());
+  await rejects(ms(db, PRIZE, { rewardId: "plain" }), "sg/owner-only");
+  await rejects(ms(db, OWNER, { rewardId: "cp" }), "sg/coupon");
+  await rejects(ms(db, OWNER, { rewardId: "dc" }), "sg/variant");
+  await rejects(ms(db, OWNER, { rewardId: "dc", variantId: "v9" }), "sg/variant");
+  await rejects(ms(db, OWNER, { rewardId: "plain", variantId: "v1" }), "sg/variant");
+  await rejects(ms(db, OWNER, { rewardId: "nope" }), "sg/no-reward");
+  await rejects(ms(db, OWNER, { rewardId: "../x" }), "sg/bad-reward");
+  assert.equal(gifts(db).length, 0);
+  assert.equal(rw(db, "plain").stock, 3);
+});
+
+test("🛍️ 商城礼物：名称 / 图片自动带入，扣库存（款式 + 总数），铃铛用商城名称", async () => {
+  const db = fakeDb(SHOP());
+  const r = await ms(db, OWNER, { uids: ["u1", "u2"], rewardId: "dc", variantId: "v1" });
+  assert.equal(r.ids.length, 2);
+  assert.equal(r.giftName, "Glass Bead DreamCatchers · 01-Apple-Green");
+  const g = db.data.get("smallGifts/" + r.ids[0]);
+  assert.equal(g.giftName, "Glass Bead DreamCatchers · 01-Apple-Green");
+  assert.equal(g.rewardId, "dc"); assert.equal(g.variantId, "v1"); assert.equal(g.variantName, "01-Apple-Green");
+  assert.equal(g.giftImage, "https://firebasestorage.googleapis.com/v1.webp");
+  assert.equal(g.stockTaken, true); assert.equal(g.delivery, "withOrder");
+  assert.equal(rw(db, "dc").variants.v1.stock, 0);
+  assert.equal(rw(db, "dc").stock, 1);
+  assert.equal(rw(db, "dc").variants.v2.stock, 1);                       // 别的款不动
+  assert.ok(msgs(db)[0].i18n.zh.body.includes("01-Apple-Green"));
+  // 款式没图片 → 用主图；太大的 base64 不带；不限库存不扣
+  const r2 = await ms(db, OWNER, { rewardId: "dc", variantId: "v2", notify: false });
+  assert.equal(db.data.get("smallGifts/" + r2.ids[0]).giftImage, "https://firebasestorage.googleapis.com/main.webp");
+  const r3 = await ms(db, OWNER, { rewardId: "nolimit", notify: false });
+  assert.equal(db.data.get("smallGifts/" + r3.ids[0]).giftImage, undefined);
+  assert.equal(rw(db, "nolimit").stock, null);
+});
+
+test("🛍️ 商城礼物：库存不够送这几位 → 整批不送、不扣", async () => {
+  const db = fakeDb(SHOP());
+  await rejects(ms(db, OWNER, { uids: ["u1", "u2"], rewardId: "dc", variantId: "v2" }), "sg/stock");
+  const db2 = fakeDb({ ...SHOP(), "rewards/plain": { name: "钥匙圈", type: "gift", stock: 1 } });
+  await rejects(ms(db2, OWNER, { uids: ["u1", "u2"], rewardId: "plain" }), "sg/stock");
+  assert.equal(gifts(db).length + gifts(db2).length, 0);
+  assert.equal(rw(db, "dc").variants.v2.stock, 1);
+  assert.equal(rw(db2, "plain").stock, 1);
+});
+
+test("🛍️ 商城礼物：作废加回库存、恢复再扣（不够不能恢复）；过期也加回；手打的礼物不碰库存", async () => {
+  const db = fakeDb(SHOP());
+  const { ids: [a] } = await ms(db, OWNER, { rewardId: "dc", variantId: "v2", notify: false });
+  assert.equal(rw(db, "dc").variants.v2.stock, 0);
+  await sg.sgVoid(db, { ...PRIZE }, { id: a });
+  assert.equal(rw(db, "dc").variants.v2.stock, 1); assert.equal(rw(db, "dc").stock, 3);
+  assert.equal(db.data.get("smallGifts/" + a).stockTaken, false);
+  // 别人先换走最后一个 → 不能恢复
+  db.data.set("rewards/dc", { ...rw(db, "dc"), stock: 2, variants: { ...rw(db, "dc").variants, v2: { name: "02-Pink", stock: 0 } } });
+  await rejects(sg.sgRestore(db, { ...OWNER }, { id: a }), "sg/stock");
+  assert.equal(db.data.get("smallGifts/" + a).status, "voided");
+  db.data.set("rewards/dc", { ...rw(db, "dc"), stock: 3, variants: { ...rw(db, "dc").variants, v2: { name: "02-Pink", stock: 1 } } });
+  await sg.sgRestore(db, { ...OWNER }, { id: a });
+  assert.equal(db.data.get("smallGifts/" + a).status, "pending");
+  assert.equal(db.data.get("smallGifts/" + a).stockTaken, true);
+  assert.equal(rw(db, "dc").variants.v2.stock, 0); assert.equal(rw(db, "dc").stock, 2);
+  // 过期：加回库存
+  const { ids: [b] } = await ms(db, OWNER, { uids: ["u2"], rewardId: "plain", days: 5, notify: false });   // u1 期限内有新订单，用 u2
+  assert.equal(rw(db, "plain").stock, 2);
+  await sg.sgDaily(db, { now: T0 + 10 * DAY });
+  assert.equal(db.data.get("smallGifts/" + b).status, "voided");
+  assert.equal(rw(db, "plain").stock, 3);
+  // 手打的礼物作废：商城库存不变
+  const { ids: [c] } = await mc(db, OWNER, { notify: false });
+  await sg.sgVoid(db, { ...OWNER }, { id: c });
+  assert.equal(rw(db, "plain").stock, 3);
+  // 奖品被删了：作废 / 恢复都照样可以
+  const { ids: [d] } = await ms(db, OWNER, { rewardId: "plain", notify: false });
+  db.data.delete("rewards/plain");
+  await sg.sgVoid(db, { ...OWNER }, { id: d });
+  await sg.sgRestore(db, { ...OWNER }, { id: d });
+  assert.equal(db.data.get("smallGifts/" + d).status, "pending");
 });
