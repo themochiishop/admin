@@ -526,6 +526,11 @@ export const NAV_GROUPS = [
 ];
 
 export function renderAdminNav(active) {
+  // 🧰 会员系统的页面被放进「工具与控制台 / Mochii Hub」右边的框里（例如在控制台点「进入会员系统」）
+  // → 跳到整个视窗打开，不会变成框里又一套左边菜单（2026-12-02）
+  if (window.top !== window.self) {
+    try { window.top.location.href = location.href; return; } catch (e) { /* 不同网域的框：照常显示 */ }
+  }
   if (active === "feed" && location.hash === "#pending") active = "feedReview";
   document.body.classList.add("has-side");
   const head = document.getElementById("adminHeader");
@@ -548,10 +553,8 @@ export function renderAdminNav(active) {
         </div>`).join("")}
     </nav>
     <div class="side-foot">
-      <a href="#" id="clubSwitch" class="club-switch">俱乐部…</a>
-      <a href="#" id="themeBtn" class="side-link theme-btn"></a>
-      <a href="../hub/" class="side-link"><span class="ic">📱</span><span class="tx">Mochii Hub</span></a>
-      <a href="../" class="side-link"><span class="ic">←</span><span class="tx">返回控制台</span></a>
+      <a href="hub.html" class="side-link ${active === "hub" ? "active" : ""}"><span class="ic">📱</span><span class="tx">Mochii Hub</span></a>
+      <a href="tools.html" class="side-link ${active === "tools" ? "active" : ""}"><span class="ic">🧰</span><span class="tx">工具与控制台</span></a>
       <a href="#" id="adminLogout" class="side-link"><span class="ic">⎋</span><span class="tx">登出</span></a>
     </div>
     <div class="side-scrim" id="sideScrim"></div>`;
@@ -559,24 +562,64 @@ export function renderAdminNav(active) {
     e.preventDefault();
     signOut(auth);
   });
-  // 白色 / 暗黑模式切换（记在这台设备）
-  const themeBtn = document.getElementById("themeBtn");
+  renderGear();
+  const toggle = on => document.body.classList.toggle("side-open", on);
+  document.getElementById("sideBurger").addEventListener("click", () => toggle(!document.body.classList.contains("side-open")));
+  document.getElementById("sideScrim").addEventListener("click", () => toggle(false));
+  head.querySelectorAll(".side-scroll a").forEach(a => a.addEventListener("click", () => toggle(false)));
+}
+
+// ---------- ⚙️ 齿轮设定（2026-12-02）：会员俱乐部开关 + 白色 / 暗黑模式 ----------
+// 位置：页面有 <span id="gearSlot"> 就放那里（总览：刷新按钮旁边）；没有就固定在右上角；手机放在顶部黑色栏最右边
+function renderGear() {
+  const wrap = document.createElement("div");
+  wrap.className = "gear-wrap";
+  wrap.id = "gearWrap";
+  wrap.innerHTML = `
+    <button type="button" class="gear" id="gearBtn" title="设定" aria-haspopup="true" aria-expanded="false">⚙️<span class="gdot" id="gearDot"></span></button>
+    <div class="gmenu" id="gearMenu" hidden>
+      <div class="gi">
+        <span class="gt"><span id="clubLabel">会员俱乐部</span><span class="gk" id="clubSub">读取中…</span></span>
+        <button type="button" class="gpill" id="clubSwitch">…</button>
+      </div>
+      <hr>
+      <div class="gi">
+        <span class="gt"><span id="themeLabel"></span><span class="gk" id="themeSub"></span></span>
+        <button type="button" class="gpill" id="themeBtn">切换</button>
+      </div>
+    </div>`;
+  const place = () => {
+    const mobile = matchMedia("(max-width: 899px)").matches;
+    const slot = document.getElementById("gearSlot");
+    const target = mobile ? document.querySelector(".side-top") : (slot || document.body);
+    document.body.classList.toggle("gear-fixed", !mobile && !slot);
+    wrap.classList.toggle("is-fixed", !mobile && !slot);
+    if (target && wrap.parentNode !== target) target.appendChild(wrap);
+  };
+  place();
+  matchMedia("(max-width: 899px)").addEventListener("change", place);
+  // 总览的 gearSlot 在页面 HTML 里，渲染菜单时已经存在；保险起见页面载入完再放一次
+  window.addEventListener("load", place);
+
+  const menu = wrap.querySelector("#gearMenu"), btn = wrap.querySelector("#gearBtn");
+  const show = on => { menu.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false"); };
+  btn.addEventListener("click", e => { e.stopPropagation(); show(menu.hidden); });
+  document.addEventListener("click", e => { if (!wrap.contains(e.target)) show(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") show(false); });
+
+  // 白色 / 暗黑模式（记在这台设备）
   const paintTheme = () => {
     const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    themeBtn.innerHTML = dark ? '<span class="ic">☀️</span><span class="tx">白色模式</span>' : '<span class="ic">🌙</span><span class="tx">暗黑模式</span>';
+    wrap.querySelector("#themeLabel").textContent = dark ? "☀️ 白色模式" : "🌙 暗黑模式";
+    wrap.querySelector("#themeSub").textContent = `现在是${dark ? "暗黑" : "白色"}模式（只记在这台设备）`;
   };
   paintTheme();
-  themeBtn.addEventListener("click", e => {
-    e.preventDefault();
+  wrap.querySelector("#themeBtn").addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     try { localStorage.setItem("msAdminTheme", next); } catch (err) {}
     paintTheme();
   });
-  const toggle = on => document.body.classList.toggle("side-open", on);
-  document.getElementById("sideBurger").addEventListener("click", () => toggle(!document.body.classList.contains("side-open")));
-  document.getElementById("sideScrim").addEventListener("click", () => toggle(false));
-  head.querySelectorAll(".side-scroll a").forEach(a => a.addEventListener("click", () => toggle(false)));
 }
 
 // 手机顶部 ☰ 上的红色数字：所有待处理加起来
@@ -762,9 +805,15 @@ function initClubSwitch(user, access) {
   let open = false;
   onSnapshot(ref, s => {
     open = s.exists() && s.data().open === true;
-    btn.textContent = open ? "🟢 俱乐部开放中" : "🔴 俱乐部维修中";
-    btn.className = "club-switch " + (open ? "club-open" : "club-closed");
+    btn.textContent = !isOwner ? "🔒" : open ? "关闭" : "开放";
+    btn.className = "gpill" + (isOwner && !open ? " go" : "");
     btn.title = !isOwner ? "只有店主可以切换" : open ? "点击关闭前台会员俱乐部" : "点击开放前台会员俱乐部";
+    const lab = document.getElementById("clubLabel"), sub = document.getElementById("clubSub"), dot = document.getElementById("gearDot");
+    if (lab) lab.textContent = open ? "🟢 会员俱乐部" : "🔴 会员俱乐部";
+    if (sub) sub.textContent = open ? "开放中 · 会员可以注册、登录和兑换" : "维修中 · 会员看到「正在装修俱乐部」";
+    if (dot) dot.className = "gdot " + (open ? "on" : "off");
+    const gb = document.getElementById("gearBtn");
+    if (gb) gb.title = "设定 · 会员俱乐部" + (open ? "开放中" : "维修中");
   });
   btn.addEventListener("click", async e => {
     e.preventDefault();
