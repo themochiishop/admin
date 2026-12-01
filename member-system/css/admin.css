@@ -73,8 +73,6 @@ a { color: #db2777; text-decoration: none; }
 
 /* ===== ⚙️ 齿轮设定（2026-12-02）：会员俱乐部开关 + 白色 / 暗黑模式 ===== */
 .gear-wrap { position: relative; display: inline-flex; }
-.gear-wrap.is-fixed { position: fixed; top: 12px; right: 16px; z-index: 40; }
-body.gear-fixed #app .container { margin-top: 56px; }   /* 没有 gearSlot 的页面：内容往下一点，不被齿轮挡住 */
 .gear { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px;
   border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1rem; cursor: pointer; }
 .gear:hover { border-color: #db2777; }
@@ -91,11 +89,7 @@ body.gear-fixed #app .container { margin-top: 56px; }   /* 没有 gearSlot 的�
   border: 1px solid var(--line); background: var(--soft2); color: var(--ink); cursor: pointer; }
 .gpill:hover { border-color: #db2777; }
 .gpill.go { background: #16a34a; border-color: #16a34a; color: #fff; }
-/* 手机：放在顶部黑色栏，「实时」右边 */
-.side-top .gear-wrap { margin-left: 8px; }
-.side-top .gear { background: #1e293b; border-color: #334155; color: #fff; width: 38px; height: 38px; }
-.side-top .gdot { box-shadow: 0 0 0 2px #1e293b; }
-.side-top .gmenu { position: fixed; top: 58px; right: 10px; width: min(300px, calc(100vw - 20px)); }
+@media (max-width: 559px) { .gmenu { width: min(290px, calc(100vw - 24px)); } }
 
 /* ===== 📱 Mochii Hub / 🧰 工具与控制台：在右边框里打开（hub.html / tools.html）===== */
 .frame-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: none !important;
