@@ -44,6 +44,33 @@
     .t-recent { grid-area: recent; } .t-today { grid-area: today; } .t-biz { grid-area: biz; }
     .t-month, .t-stock { align-self: start; }
 
+    /* 🖥️ 大屏幕（2026-12-02）：整页刚好一个画面、不留空白、外层不滚动
+       第 1 行：待处理(2) · 新人卡 · 会员 · 积分
+       第 2 行：今天 · 本月生意 · 本月兑换 · 券码与库存 · 等级分布
+       第 3 行：最近动态（整行，吃掉剩下的高度；条数多时只在这一格里面滚）*/
+    @media (min-width: 1400px) and (min-height: 640px) {
+      body.has-side #app { height: 100vh; }
+      .container { height: 100vh; margin: 0 auto; padding-top: 14px; padding-bottom: 14px; display: flex; flex-direction: column; max-width: none; }
+      .bento { flex: 1; min-height: 0;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-rows: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "todo  todo  card  mem   pts"
+          "today biz   month stock tier"
+          "recent recent recent recent recent"; }
+      .t-side { display: contents; }                 /* 会员、积分变成两个独立格子 */
+      .t-side .tile { padding: 12px 14px; }
+      .t-side .big { font-size: 1.65rem; }
+      .t-side .tile-h { margin-bottom: 6px; }
+      .t-side .sub { font-size: .78rem; margin-top: 4px; line-height: 1.5; }
+      .t-month, .t-stock { align-self: stretch; }
+      .t-tier { justify-content: flex-start; }
+      #app .tier-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+      .t-recent { overflow: hidden; }
+      .t-recent .list { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+      #app .t-recent:not(.all) .list li:nth-child(n+11) { display: flex; }   /* 大屏幕全部列出，在格子里滚 */
+      #app .t-recent .recent-more { display: none; }
+    }
     @media (max-width: 1179px) {
       .bento {
         grid-template-columns: repeat(2, minmax(0, 1fr));
