@@ -1,0 +1,36 @@
+rules_version = '2';
+// 🖼️ Mochii Member Club — Firebase Storage 规则
+// 目前只放商城奖品图片（rewards/）：所有人都可以看，只有有「商城奖品」权限的管理员可以上传 / 删除
+service firebase.storage {
+  match /b/{bucket}/o {
+    function ownerOk() {
+      return request.auth != null && request.auth.token.email == "mail@themochiishop.com"
+        && request.auth.token.email_verified == true;
+    }
+    function stEmail() { return request.auth.token.email.lower(); }
+    function stPath() { return /databases/(default)/documents/staff/$(stEmail()); }
+    // 和 Firestore 规则的 club('shop') 一样：店主，或 staff 里有 member（全部）或 member.shop 权限
+    function shopAdmin() {
+      return ownerOk() || (request.auth != null && request.auth.token.email_verified == true
+        && firestore.exists(stPath())
+        && firestore.get(stPath()).data.get('active', true) != false
+        && (firestore.get(stPath()).data.perms.get('member', false) == true
+          || (firestore.get(stPath()).data.perms.get('member', false) is map
+              && firestore.get(stPath()).data.perms.member.get('shop', false) == true)));
+    }
+
+    match /rewards/{file} {
+      allow read: if true;
+      // 只接受图片、单张最多 3MB（后台会先缩到 1200px，通常 100–300KB）
+      allow create, update: if shopAdmin()
+        && request.resource.size < 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/(webp|jpeg|png)');
+      allow delete: if shopAdmin();
+    }
+
+    // 其他位置一律不开放
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}
