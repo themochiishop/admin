@@ -326,6 +326,9 @@
   <header>
     <div class="brand">Mochiishop/admin</div>
     <div class="nav-links">
+      <!-- 2026-12-02：网站 + 网站后台（新分页）；原本的「返回主页 ➔」拿掉 -->
+      <a class="hd-btn" href="https://www.themochiishop.com" target="_blank" rel="noopener" title="打开网站（新分页）">🛍️<span class="tx"> The Mochii Shop</span></a>
+      <a class="hd-btn" href="https://www.themochiishop.com/home-editor/" target="_blank" rel="noopener" title="网站后台编辑（新分页）">✏️<span class="tx"> 网站后台编辑</span></a>
       <button id="themeBtn" class="hd-btn icon" title="切换白色 / 暗黑模式" aria-label="切换白色 / 暗黑模式">🌙</button>
       <a id="staffLink" class="hd-btn" href="staff.html" title="管理员与权限" hidden>👥<span class="tx"> 管理员</span></a>
       <div class="user-chip-wrap" style="position:relative" id="userWrap" hidden>
@@ -337,7 +340,6 @@
           <button id="logoutBtn">登出 / 换账号</button>
         </div>
       </div>
-      <a class="home" href="https://www.themochiishop.com" target="_blank"><span class="tx">返回主页 </span>➔</a>
     </div>
   </header>
 
@@ -535,7 +537,9 @@
 
       // 🖥 一屏：每组几栏，卡片高度平均分配（最多 3 排）
       function fit() {
-        document.body.classList.add("fit");
+        // 放在会员系统「🧰 工具与控制台」右边的框里时：不用一屏模式（框比较矮，卡片的按钮会被裁掉），改成正常高度、在框里上下滑
+        const framed = window.top !== window.self;
+        document.body.classList.toggle("fit", !framed);
         const gs = groups();
         let rows = 1;
         const cols = gs.map(g => {
@@ -546,7 +550,7 @@
           rows = Math.max(rows, Math.ceil(Math.max(n, 1) / c));
           return show ? c : 0;
         });
-        const wide = window.matchMedia("(min-width: 1100px) and (min-height: 620px)").matches;
+        const wide = !framed && window.matchMedia("(min-width: 1100px) and (min-height: 620px)").matches;
         $("groups").style.gridTemplateColumns = wide ? cols.filter(Boolean).map(c => c + "fr").join(" ") : "";
         gs.forEach((g, i) => {
           const grid = gridOf(g);
