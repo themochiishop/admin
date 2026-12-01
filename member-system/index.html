@@ -19,67 +19,53 @@
     #reloadBtn { padding: 6px 10px; font-size: .8rem; }
     #updated { margin-right: 4px; }
 
-    /* ===== 便当盒（2026-12-02 重排）=====
-       第 1 行：待处理（高度跟着内容，没事时只剩一行）· 新人卡 · 会员/积分
-       第 2 行：📅 今天 · 💰 本月生意 · 等级分布（压扁）
-       第 3 行：本月兑换 · 券码与库存 · 最近动态
-       整页不再固定一个画面高度，格子里也不再有自己的滚动条 */
+    /* ===== 便当盒 ===== */
     .bento {
-      display: grid; gap: 12px; align-items: stretch;
+      display: grid; gap: 12px;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       grid-template-areas:
         "todo  todo  card   side"
-        "today biz   tier   tier"
-        "month stock recent recent";
+        "todo  todo  tier   tier"
+        "month stock recent recent"
+        "today biz   recent recent";
     }
     .t-todo { grid-area: todo; } .t-mem { grid-area: mem; } .t-pts { grid-area: pts; }
     /* 🆕 新人卡（会员左边）；👥 会员 + 💰 积分缩小、上下叠在同一格 */
     .t-card { grid-area: card; } .t-side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
-    .t-side .tile { flex: 1 0 auto; padding: 8px 12px; }
+    .t-side .tile { flex: 1; padding: 8px 12px; min-height: 0; }
     .t-side .tile-h { margin-bottom: 2px; }
     .t-side .big { font-size: 1.25rem; }
     .t-side .sub { font-size: .72rem; margin-top: 2px; line-height: 1.4; }
     .t-card .big small { font-size: .74rem; }
     .t-tier { grid-area: tier; } .t-month { grid-area: month; } .t-stock { grid-area: stock; }
     .t-recent { grid-area: recent; } .t-today { grid-area: today; } .t-biz { grid-area: biz; }
-    .t-month, .t-stock { align-self: start; }
 
-    /* 🖥️ 大屏幕（2026-12-02）：整页刚好一个画面、不留空白、外层不滚动
-       第 1 行：待处理(2) · 新人卡 · 会员 · 积分
-       第 2 行：今天 · 本月生意 · 本月兑换 · 券码与库存 · 等级分布
-       第 3 行：最近动态（整行，吃掉剩下的高度；条数多时只在这一格里面滚）*/
-    @media (min-width: 1400px) and (min-height: 640px) {
+    /* 电脑：整页刚好一个画面，不用上下滑；格子里的清单太长才在格子里滚动 */
+    @media (min-width: 1180px) and (min-height: 600px) {
       body.has-side #app { height: 100vh; }
-      .container { height: 100vh; margin: 0 auto; padding-top: 14px; padding-bottom: 14px; display: flex; flex-direction: column; max-width: none; }
-      .bento { flex: 1; min-height: 0;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        grid-template-rows: auto auto minmax(0, 1fr);
-        grid-template-areas:
-          "todo  todo  card  mem   pts"
-          "today biz   month stock tier"
-          "recent recent recent recent recent"; }
-      .t-side { display: contents; }                 /* 会员、积分变成两个独立格子 */
-      .t-side .tile { padding: 12px 14px; }
-      .t-side .big { font-size: 1.65rem; }
-      .t-side .tile-h { margin-bottom: 6px; }
-      .t-side .sub { font-size: .78rem; margin-top: 4px; line-height: 1.5; }
-      .t-month, .t-stock { align-self: stretch; }
-      .t-tier { justify-content: flex-start; }
-      #app .tier-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
-      .t-recent { overflow: hidden; }
-      .t-recent .list { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
-      #app .t-recent:not(.all) .list li:nth-child(n+11) { display: flex; }   /* 大屏幕全部列出，在格子里滚 */
-      #app .t-recent .recent-more { display: none; }
-    }
+      .container { height: 100vh; margin: 0 auto; padding-top: 16px; padding-bottom: 16px; display: flex; flex-direction: column; }
+      .bento { flex: 1; min-height: 0; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+      .tile { overflow: hidden; }
+      .scroll { overflow-y: auto; min-height: 0; flex: 1; margin-right: -8px; padding-right: 8px; }
+      /* 2026-12-02：待处理压紧一点，8 项 + 打包管理尽量一次放得下、不出现滚动条 */
+      #app .t-todo { padding: 12px 14px; }
+      #app .todo-top { margin-bottom: 6px; }
+      #app .todo-top .big { font-size: 1.4rem; }
+      #app .todo-list { gap: 6px 8px; }
+      #app .todo-row { padding: 4px 10px; font-size: .82rem; }
+      #app .todo-row .n { font-size: .88rem; padding: 0 8px; }
+      #app .todo-done { margin-top: 0; font-size: .78rem; }
+      #app .todo-row.pack { padding: 4px 10px; }
+          }
     @media (max-width: 1179px) {
       .bento {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-areas: "todo todo" "card side" "today biz" "tier tier" "month stock" "recent recent";
+        grid-template-areas: "todo todo" "card side" "tier tier" "month stock" "recent recent" "today biz";
       }
-      .t-month, .t-stock { align-self: stretch; }
     }
     @media (max-width: 559px) {
-      .bento { gap: 10px; grid-template-areas: "todo todo" "card side" "today today" "biz biz" "tier tier" "month stock" "recent recent"; }
+      .bento { grid-template-columns: minmax(0, 1fr); gap: 10px;
+        grid-template-areas: "todo" "card" "side" "tier" "month" "stock" "recent" "today" "biz"; }
       .ov-head .right { width: 100%; }
     }
 
@@ -130,18 +116,11 @@
     .todo-row.pack { grid-column: 1 / -1; }
     .todo-row.pack .tx small { display: block; font-size: .72rem; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
     .todo-done { font-size: .82rem; color: var(--green-tx); font-weight: 600; grid-column: 1 / -1; margin-top: 2px; }
-    /* 2026-12-02：数字是 0 的项目不列出来，收成一行「其余 N 项没有待办」（点了可以全部展开）*/
-    .t-todo:not(.all) .todo-row:not(.has):not(.pack) { display: none; }
-    .todo-rest { grid-column: 1 / -1; font-size: .8rem; color: var(--green-tx); font-weight: 600; padding: 0 4px;
-      background: none; border: 0; text-align: left; cursor: pointer; font-family: inherit; }
-    .todo-rest:hover { text-decoration: underline; }
-    .t-todo.clear .todo-top { margin-bottom: 6px; }
 
     /* 等级分布 */
     .tier-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--soft); gap: 2px; flex-shrink: 0; margin-top: 4px; }
     .tier-bar span { display: block; height: 100%; min-width: 3px; }
-    .tier-legend { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-    .t-tier { padding: 10px 14px; justify-content: center; }
+    .tier-legend { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
     @media (max-width: 559px) { .tier-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .tier-legend div { font-size: .72rem; color: var(--muted); min-width: 0; }
     .tier-legend b { display: block; font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -159,19 +138,25 @@
     .t-recent .ic { width: 20px; text-align: center; flex-shrink: 0; }
     .none { color: var(--faint); font-size: .8rem; padding: 4px 0; }
 
-    /* 最近动态：先显示 10 条，按「显示更多」才全部显示（电脑和手机一样，不再有内层滚动条）*/
-    .t-recent:not(.all) .list li:nth-child(n+11) { display: none; }
-    .recent-more { display: block; width: 100%; margin-top: 6px; padding: 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft2);
-      color: var(--text2); font-size: .8rem; font-weight: 600; cursor: pointer; flex-shrink: 0; }
-    .t-recent.all .recent-more, #app .recent-more[hidden] { display: none; }
-    .list .x { font-size: .7rem; font-weight: 700; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
-
     /* ===== 📱 手机版精简（2026-11-30） ===== */
+    .todo-rest, .recent-more { display: none; }
+    #app .recent-more[hidden] { display: none; }
     @media (max-width: 559px) {
+      /* 两张小格并排，不再一格一行 */
+      .bento { grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: "todo todo" "card side" "tier tier" "month stock" "recent recent" "today biz"; }
       .big { font-size: 1.35rem; }
       .t-card .big small { display: block; margin: 2px 0 0; }
       .sub { font-size: .74rem; }
+      /* 待处理：0 的项目收成一行「其余 N 项没有待办」 */
+      .todo-row:not(.has):not(.pack) { display: none; }
+      .todo-rest { display: block; font-size: .8rem; color: var(--green-tx); font-weight: 600; padding: 2px 4px; }
       .todo-list { gap: 6px; }
+      /* 最近动态：先显示 8 条 */
+      .t-recent:not(.all) .list li:nth-child(n+9) { display: none; }
+      .t-recent:not(.all) .recent-more { display: block; }
+      .recent-more { width: 100%; margin-top: 6px; padding: 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft2);
+        color: var(--text2); font-size: .8rem; font-weight: 600; cursor: pointer; }
       .t-recent .tile-h { flex-wrap: wrap; }
     }
     .chips { display: inline-flex; gap: 4px; }
@@ -180,15 +165,15 @@
     .list .q { color: var(--muted); }
     .list .by { color: var(--faint); font-size: .72rem; }
 
-    /* 📅 今天 / 💰 本月生意 */
+    /* 📅 今天 / 💰 本月生意（2026-12-02，取代寿星和系统两格）*/
     .kv { list-style: none; display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
     .kv li { display: flex; align-items: baseline; gap: 6px; font-size: .78rem; color: var(--muted); min-width: 0; }
     .kv li .k { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kv li b { color: var(--ink); font-variant-numeric: tabular-nums; }
     .kv li .v { white-space: nowrap; }
-    .share { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--soft); margin-top: 6px; }
+    .share { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--soft); margin-top: auto; flex-shrink: 0; }
     .share span { display: block; height: 100%; }
-    .stock-more { font-size: .74rem; color: var(--faint); padding-top: 4px; }
+    .t-biz .kv { margin-bottom: 6px; }
 
     .err-box { background: var(--red-bg); border: 1px solid #fecaca; color: var(--red-tx); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; font-size: .85rem; flex-shrink: 0; }
   </style>
@@ -222,7 +207,7 @@
         <!-- 🔔 待处理 -->
         <section class="tile t-todo" id="tTodo">
           <div class="todo-top"><span class="tt">🔔 待处理</span><span class="big" id="todoTotal">–</span><span class="lbl" id="todoLbl">件事要处理</span></div>
-          <div class="todo-list" id="todoList"></div>
+          <div class="todo-list scroll" id="todoList"></div>
         </section>
 
         <!-- 🆕 新人卡（本月效果；要「🧺 打包清单」权限）-->
@@ -248,21 +233,6 @@
         </a>
         </div>
 
-        <!-- 📅 今天（马来西亚时间 0 点起算）-->
-        <a class="tile t-today" href="checkin.html">
-          <div class="tile-h"><span>📅 今天</span><span class="go">签到记录 →</span></div>
-          <div class="big" id="todayBig">–</div>
-          <ul class="kv" id="todayList"><li class="loading">载入中…</li></ul>
-        </a>
-
-        <!-- 💰 本月生意（订单来自 orders；金额只有店主看得到）-->
-        <section class="tile t-biz">
-          <div class="tile-h"><span>💰 本月生意</span><span class="go" id="bizNote"></span></div>
-          <div class="big" id="bizBig">–</div>
-          <ul class="kv" id="bizList"><li class="loading">载入中…</li></ul>
-          <div class="share" id="bizShare"></div>
-        </section>
-
         <!-- 🏅 等级分布 -->
         <a class="tile t-tier" href="members.html">
           <div class="tile-h"><span>🏅 等级分布</span><span class="go" id="tierNote"></span></div>
@@ -281,7 +251,7 @@
         <a class="tile t-stock" href="rewards.html">
           <div class="tile-h"><span>🎫 券码与库存</span><span class="go">商城奖品 →</span></div>
           <div id="stockBig" class="row-big"></div>
-          <ul class="list" id="stockList"><li class="none">载入中…</li></ul>
+          <ul class="list scroll" id="stockList"><li class="none">载入中…</li></ul>
         </a>
 
         <!-- 🕒 最近动态 -->
@@ -290,10 +260,24 @@
             <span class="chips" id="recentChips">
               <button data-f="all" class="on">全部</button><button data-f="member">会员</button><button data-f="feed">Feed</button><button data-f="admin">管理员</button>
             </span></div>
-          <ul class="list" id="recentList"><li class="none">载入中…</li></ul>
+          <ul class="list scroll" id="recentList"><li class="none">载入中…</li></ul>
           <button type="button" class="recent-more" id="recentMore" hidden>显示更多 ▾</button>
         </section>
 
+        <!-- 📅 今天（马来西亚时间 0 点起算）-->
+        <a class="tile t-today" href="checkin.html">
+          <div class="tile-h"><span>📅 今天</span><span class="go">签到记录 →</span></div>
+          <div class="big" id="todayBig">–</div>
+          <ul class="kv" id="todayList"><li class="loading">载入中…</li></ul>
+        </a>
+
+        <!-- 💰 本月生意（orders 订单；金额只有店主看得到）-->
+        <section class="tile t-biz">
+          <div class="tile-h"><span>💰 本月生意</span><span class="go" id="bizNote"></span></div>
+          <div class="big" id="bizBig">–</div>
+          <ul class="kv" id="bizList"><li class="loading">载入中…</li></ul>
+          <div class="share" id="bizShare"></div>
+        </section>
       </div>
     </div>
   </div>
@@ -336,13 +320,13 @@
       return fmtDate(d);
     }
     const monthStart = (offset = 0) => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + offset, 1); };
-    // 上月同期：上个月 1 号 → 上个月的「今天这个时间」（上个月比较短就到月底）— 月初不会因为拿整个上月来比而出现吓人的 ↓
+    const todayStart = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+    // 上月同期：上个月 1 号 → 上个月的「今天这个时间」（上个月比较短就到月底）
     const lastMonthSoFar = () => {
       const n = new Date(), lm = monthStart(-1);
       const dim = new Date(lm.getFullYear(), lm.getMonth() + 1, 0).getDate();
       return new Date(lm.getFullYear(), lm.getMonth(), Math.min(n.getDate(), dim), n.getHours(), n.getMinutes(), n.getSeconds());
     };
-    const todayStart = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
     const arrow = (a, b) => a === b ? "" : `<span class="${a > b ? "up" : "down"}">${a > b ? "↑" : "↓"}${Math.abs(a - b)}</span>`;
 
     // ---------- 🔔 待处理 ----------
@@ -364,28 +348,22 @@
       $("todoLbl").textContent = total ? "件事要处理" : (loaded === rows.length ? "全部处理完了" : "件事要处理");
       $("tTodo").classList.toggle("busy", total > 0);
       $("tTodo").classList.toggle("clear", loaded === rows.length && total === 0);
-      const zero = rows.filter(r => r.n === 0).length, wait = rows.length - loaded;
       $("todoList").innerHTML = rows.map(r => `
         <a class="todo-row ${r.n ? "has" : ""}" href="${r.href}">
           <span class="ic">${r.ic}</span>
           <span class="tx">${r.t}</span>
           <span class="n">${r.n === null ? "…" : r.n}</span>
         </a>`).join("") +
-        // 数字是 0 的项目不列出来（CSS 隐藏），收成这一行；点了全部展开 / 收起
-        (zero || wait ? `<button type="button" class="todo-rest" id="todoRest">${
-          loaded === rows.length && !total ? "✓ 目前没有要处理的事，休息一下 ☕"
-          : zero ? `✓ 其余 ${zero} 项没有待办` : ""}${wait ? ` <span class="muted">（还有 ${wait} 项读取中…）</span>` : ""}
-          <span class="muted" style="font-weight:400">${$("tTodo").classList.contains("all") ? "· 收起" : "· 全部列出"}</span></button>` : "") +
+        (loaded === rows.length && !total ? `<div class="todo-done" style="grid-column:1/-1">✓ 目前没有要处理的事，休息一下 ☕</div>` : "") +
+        // 📱 手机只显示有待办的项目，0 的收成这一行（全部处理完时上面已经有提示，不重复）
+        (rows.some(r => !r.n) && !(loaded === rows.length && !total) ? `<div class="todo-rest" style="grid-column:1/-1">${
+          rows.some(r => r.n === 0) ? `✓ 其余 ${rows.filter(r => r.n === 0).length} 项没有待办` : ""}${loaded < rows.length ? ` <span class="muted">（还有 ${rows.length - loaded} 项读取中…）</span>` : ""}</div>` : "") +
         // 🧺 打包管理：数字 = 打包管理「⚠️ 需要处理」（黄色）；下面小字 = 哪几类 + 待随单寄出几件（和「待发货」有重叠，不算进总数）
         (packIss !== undefined ? `<a class="todo-row pack ${packIss && packIss.n ? "has" : ""}" href="pack.html#issues" title="打包管理 › ⚠️ 需要处理（这一场：${packIss && packIss.range ? esc(packIss.range) : "-"}）">
           <span class="ic">🧺</span><span class="tx">打包管理<small>${packIss === null ? "计算中…" : packIss.err ? esc(packIss.err)
             : [packIss.text || "没有要处理的事 ✓", packIss.notes ? `提醒 ${packIss.notes}` : "", packN ? `待随单寄出 ${packN} 件` : ""].filter(Boolean).join(" · ")}</small></span>
           <span class="n">${packIss === null || packIss.err ? "…" : packIss.n}</span></a>` : "");
     }
-    $("todoList").addEventListener("click", e => {
-      if (!e.target.closest("#todoRest")) return;
-      $("tTodo").classList.toggle("all"); renderTodo();
-    });
     let packN = null;   // 待随单寄出几件（小字）
     let packIss;        // undefined = 没有「🧺 打包清单」权限 → 不显示；null = 计算中；{ n, text, notes, range } / { err }
     // 🧺 打包管理「需要处理」：打开总览 / 按 🔄 时算一次（要读这一场的包裹，不做实时）
@@ -449,20 +427,11 @@
       const bound = real.filter(m => boundUids.has(m.uid)).length;
       const thisMonth = monthStart(0), lastMonth = monthStart(-1);
       const newThis = real.filter(m => (toDate(m.createdAt) || 0) >= thisMonth).length;
-      const lmCut = lastMonthSoFar();
-      const newLast = real.filter(m => { const d = toDate(m.createdAt); return d && d >= lastMonth && d < lmCut; }).length;
+      const newLast = real.filter(m => { const d = toDate(m.createdAt); return d && d >= lastMonth && d < thisMonth; }).length;
       const nInternal = Object.keys(members).length - real.length;
       $("memTotal").innerHTML = `${num(real.length)}<small>人</small>`;
-      // 🎂 本月寿星：有才显示一行（生日格式 YYYY-MM-DD；生日积分是自动发的）
-      const now = new Date(), mm = now.getMonth() + 1, dd = now.getDate();
-      const bdays = Object.values(members).map(m => {
-        const x = String(m.birthday || "").match(/^\d{4}-(\d{2})-(\d{2})/);
-        return x && +x[1] === mm ? { m, day: +x[2] } : null;
-      }).filter(Boolean).sort((a, b) => a.day - b.day);
-      const bToday = bdays.filter(b => b.day === dd);
-      $("memSub").innerHTML = `本月新增 <b>+${newThis}</b>（上月同期 ${newLast}）<br>
-        已绑定 <b>${real.length ? Math.round(bound / real.length * 100) : 0}%</b>（${bound} 人）${nInternal ? ` · 内部 ${nInternal}` : ""}
-        ${bdays.length ? `<br>🎂 ${mm} 月寿星 <b>${bdays.length}</b> 位${bToday.length ? `（今天：${bToday.map(b => esc(b.m.name || "会员")).join("、")}）` : ""}` : ""}`;
+      $("memSub").innerHTML = `本月新增 <b>+${newThis}</b>${newLast ? `（上月 ${newLast}）` : ""}<br>
+        已绑定 <b>${real.length ? Math.round(bound / real.length * 100) : 0}%</b>（${bound} 人）${nInternal ? ` · 内部 ${nInternal}` : ""}`;
 
       // 积分：💰 积分引擎存好的余额（members.bal）；有会员还没有才读全部积分记录
       const ledgers = {}, redByUid = {};
@@ -494,15 +463,15 @@
       const decided = redemptions.filter(r => !r.test && DONE_STATUSES.includes(r.status));
       const inRange = (r, a, b) => { const d = toDate(r.decidedAt) || toDate(r.createdAt); return d && d >= a && (!b || d < b); };
       const mThis = decided.filter(r => inRange(r, thisMonth));
-      const mLast = decided.filter(r => inRange(r, lastMonth, lmCut));
-      const mLastAll = decided.filter(r => inRange(r, lastMonth, thisMonth)).length;
+      const mLast = decided.filter(r => inRange(r, lastMonth, thisMonth));
       const ptsThis = mThis.reduce((s, r) => s + (r.cost || 0), 0);
       const top = {};
       mThis.forEach(r => top[r.rewardName || "?"] = (top[r.rewardName || "?"] || 0) + 1);
       const topName = Object.entries(top).sort((a, b) => b[1] - a[1])[0];
+      const diff = mThis.length - mLast.length;
       $("monthCount").innerHTML = `${mThis.length}<small>笔</small>`;
-      $("monthSub").innerHTML = `用掉 <b>${num(ptsThis)}</b> 分<br>上月同期 ${mLast.length} 笔 ${arrow(mThis.length, mLast.length)}
-        <span class="muted">（上月全月 ${mLastAll}）</span>
+      $("monthSub").innerHTML = `用掉 <b>${num(ptsThis)}</b> 分 · 上月 ${mLast.length} 笔
+        ${mLast.length || mThis.length ? `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "↑" : "↓"}${Math.abs(diff)}</span>` : ""}
         ${topName ? `<br>最热门：<b>${esc(topName[0])}</b>` : ""}`;
 
       // 券码与库存：上架中的奖品
@@ -541,9 +510,8 @@
       $("stockBig").innerHTML = warn.length
         ? `<span class="big" style="color:#dc2626">${warn.length}</span><span class="sub">个快用完</span>`
         : `<span class="big" style="color:#16a34a">✓</span><span class="sub">${activeN} 个上架奖品，都够用</span>`;
-      $("stockList").innerHTML = warn.slice(0, 4).map(w => `
-          <li><span class="nm">${esc(w.name)}</span><span class="tag ${w.bad ? "tag-bad" : "tag-warn"}">${w.text ? esc(w.text) : `剩 ${w.left} ${w.unit}`}</span></li>`).join("")
-        + (warn.length > 4 ? `<li class="stock-more">还有 ${warn.length - 4} 个 → 去商城奖品看</li>` : "");
+      $("stockList").innerHTML = warn.map(w => `
+          <li><span class="nm">${esc(w.name)}</span><span class="tag ${w.bad ? "tag-bad" : "tag-warn"}">${w.text ? esc(w.text) : `剩 ${w.left} ${w.unit}`}</span></li>`).join("");
 
       // 最近动态：会员、Feed、管理员三类（Feed 和管理员记录另外读取，慢一点出现）
       const ev = [];
@@ -567,16 +535,14 @@
       });
       recent = ev;
       renderRecent();
-      today.members = real.filter(m => (toDate(m.createdAt) || 0) >= todayStart()).length;
-      today.bindings = bS.docs.filter(d => (toDate(d.data().createdAt) || 0) >= todayStart()).length;
+      loadRecentExtra(nameOf);
+
+      // 📅 今天：新会员 / 新绑定（不算内部会员）；签到、Feed 另外读
+      const t0 = todayStart();
+      today.members = real.filter(m => (toDate(m.createdAt) || 0) >= t0).length;
+      today.bindings = bS.docs.filter(d => (toDate(d.data().createdAt) || 0) >= t0).length;
       renderToday();
-      loadRecentExtra(nameOf).then(() => {
-        const t0 = todayStart();
-        today.posts = extra.filter(x => x.kind === "post" && x.d >= t0).length;
-        today.comments = extra.filter(x => x.kind === "comment" && x.d >= t0).length;
-        renderToday();
-      });
-      loadCheckins(members);
+      loadCheckins();
       loadBiz(isInternal);
 
       const t = new Date();
@@ -589,34 +555,23 @@
     }
 
     // ---------- 🕒 最近动态 ----------
-    let recent = [], extra = [], logNote = "";
-    let recentFilter = (() => { try { return localStorage.getItem("ovRecentFilter") || "all"; } catch { return "all"; } })();   // 记住上次选的分类
-    document.querySelectorAll("#recentChips button").forEach(x => x.classList.toggle("on", x.dataset.f === recentFilter));
+    let recent = [], extra = [], recentFilter = "all", logNote = "";
     const ICON_ADMIN = { redeem: "🎁", prize: "🏆", member: "👤", points: "➕", feed: "📰", content: "📝", settings: "⚙️", pack: "🧺" };
     function renderRecent() {
-      const sorted = [...recent, ...extra].filter(e => recentFilter === "all" || e.cat === recentFilter).sort((a, b) => b.d - a.d);
-      // 连续好几条一模一样的（例如同一个奖品改了 6 次）合并成一行「×6」，时间显示最新那次
-      const list = [];
-      sorted.forEach(e => {
-        const last = list[list.length - 1];
-        if (last && last.html === e.html) last.n++;
-        else list.push({ ...e, n: 1 });
-      });
-      list.splice(40);
-      let html = list.map(e => `<li><span class="ic">${e.ic}</span><span class="nm">${e.html}${e.n > 1 ? `<span class="x">×${e.n}</span>` : ""}</span><span class="rt">${ago(e.d)}</span></li>`).join("");
+      const list = [...recent, ...extra].filter(e => recentFilter === "all" || e.cat === recentFilter).sort((a, b) => b.d - a.d).slice(0, 40);
+      let html = list.map(e => `<li><span class="ic">${e.ic}</span><span class="nm">${e.html}</span><span class="rt">${ago(e.d)}</span></li>`).join("");
       if (logNote && (recentFilter === "admin" || recentFilter === "all")) html += `<li class="none">${logNote}</li>`;
       $("recentList").innerHTML = html || `<li class="none">还没有动态</li>`;
-      const hid = list.length - 10;
+      const hid = list.length - 8;
       $("recentMore").hidden = hid <= 0;
       $("recentMore").textContent = `显示更多（还有 ${hid} 条）▾`;
     }
-    // 最近动态先显示 10 条，按了才全部显示
+    // 📱 手机：最近动态先显示 8 条，按了才全部显示
     $("recentMore").addEventListener("click", () => { $("recentMore").closest(".t-recent").classList.add("all"); });
     $("recentChips").addEventListener("click", e => {
       const b = e.target.closest("button[data-f]");
       if (!b) return;
       recentFilter = b.dataset.f;
-      try { localStorage.setItem("ovRecentFilter", recentFilter); } catch {}
       document.querySelectorAll("#recentChips button").forEach(x => x.classList.toggle("on", x === b));
       renderRecent();
     });
@@ -666,6 +621,10 @@
       }
       extra = out.filter(x => x.d);
       renderRecent();
+      const t0 = todayStart();
+      today.posts = extra.filter(x => x.kind === "post" && x.d >= t0).length;
+      today.comments = extra.filter(x => x.kind === "comment" && x.d >= t0).length;
+      renderToday();
     }
 
     // ---------- 📅 今天 ----------
@@ -673,16 +632,16 @@
     function renderToday() {
       const v = x => x === null ? "…" : x;
       const ci = today.ci;
-      $("todayBig").innerHTML = ci === null ? "–" : ci.err ? "–" : `${ci.today}<small>人签到</small>`;
+      $("todayBig").innerHTML = !ci || ci.err ? "–" : `${ci.today}<small>人签到</small>`;
       $("todayList").innerHTML = [
-        ci && !ci.err ? `<li><span class="k">⏳ 连续中、今天还没签</span><span class="v"><b>${ci.open}</b> 人</span></li>` : "",
-        ci && ci.err ? `<li><span class="k down">签到读取失败</span></li>` : "",
+        ci && ci.err ? `<li><span class="k down">签到读取失败</span></li>`
+          : `<li><span class="k">⏳ 连续中、今天还没签</span><span class="v"><b>${ci ? ci.open : "…"}</b> 人</span></li>`,
         `<li><span class="k">🆕 新会员 · 🔗 新绑定</span><span class="v"><b>${v(today.members)}</b> · <b>${v(today.bindings)}</b></span></li>`,
         `<li><span class="k">📰 Feed 新帖 · 💬 留言</span><span class="v"><b>${v(today.posts)}</b> · <b>${v(today.comments)}</b></span></li>`,
       ].join("");
     }
     // 签到：checkins 每位会员一份文件（lastDate = 马来西亚日期 YYYY-MM-DD）
-    async function loadCheckins(members) {
+    async function loadCheckins() {
       today.ci = null; renderToday();
       try {
         const myt = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
@@ -693,7 +652,7 @@
       renderToday();
     }
 
-    // ---------- 💰 本月生意（orders：Google 表格同步过来的全部订单，不算已取消 / 已退货）----------
+    // ---------- 💰 本月生意（orders = Google 表格同步过来的全部订单；不算已取消 / 已退货）----------
     async function loadBiz(isInternal) {
       const owner = !!(window.msAccess && window.msAccess.owner);   // 金额只给店主看
       $("bizNote").textContent = owner ? "" : "金额只有店主看得到";
@@ -705,19 +664,19 @@
         const cur = all.filter(o => at(o) >= tm);
         const prev = all.filter(o => { const d = at(o); return d && d < cut; });
         const sum = l => l.reduce((t, o) => t + (typeof o.amount === "number" ? o.amount : 0), 0);
-        const rm = n => "RM " + n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        const rm = n => "RM " + Math.round(n).toLocaleString("en-US");
         const mem = cur.filter(o => o.uid && !isInternal(o.uid));
-        const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-        const by = p => cur.filter(o => o.platform === p).length;
-        const sp = by("shopee"), tt = by("tiktok"), other = cur.length - sp - tt;
+        const pct = cur.length ? Math.round(mem.length / cur.length * 100) : 0;
+        const sp = cur.filter(o => o.platform === "shopee").length, tt = cur.filter(o => o.platform === "tiktok").length;
+        const other = cur.length - sp - tt;
         $("bizBig").innerHTML = `${num(cur.length)}<small>笔订单${owner ? ` · ${rm(sum(cur))}` : ""}</small>`;
         $("bizList").innerHTML = `
           <li><span class="k">📆 上月同期</span><span class="v"><b>${num(prev.length)}</b> 笔${owner ? ` · ${rm(sum(prev))}` : ""} ${arrow(cur.length, prev.length)}</span></li>
-          <li><span class="k">👥 会员订单</span><span class="v"><b>${num(mem.length)}</b> 笔（${pct(mem.length, cur.length)}%）${owner ? ` · ${rm(sum(mem))}` : ""}</span></li>
+          <li><span class="k">👥 会员订单</span><span class="v"><b>${num(mem.length)}</b> 笔（${pct}%）${owner ? ` · ${rm(sum(mem))}` : ""}</span></li>
           <li><span class="k">🛒 Shopee · TikTok</span><span class="v"><b>${sp}</b> · <b>${tt}</b>${other ? ` · 其他 ${other}` : ""}</span></li>`;
-        // 细条：粉 = 会员订单占比
-        $("bizShare").innerHTML = cur.length ? `<span style="flex:${mem.length};background:#db2777"></span><span style="flex:${cur.length - mem.length};background:transparent"></span>` : "";
-        $("bizShare").title = `会员订单占本月订单 ${pct(mem.length, cur.length)}%`;
+        // 粉色细条 = 会员订单占比
+        $("bizShare").innerHTML = cur.length ? `<span style="width:${pct}%;background:#db2777"></span>` : "";
+        $("bizShare").title = `会员订单占本月订单 ${pct}%`;
       } catch (e) {
         console.warn("orders", e);
         $("bizBig").textContent = "–";
