@@ -442,6 +442,7 @@
     st.pkStage = 'voting'; st.triggerNumber = null; st.settled = false; st.pkLocked = false;
     st.isDrawingScramble = false; st.currentPollFinished = false; st.currentPollNumber = 0;
     st.isReverseElimination = false; st.antiCheatVoucherHash = null;
+    st.pollGroupCount = 0;
   }
 
   // 轮次名称；need = 这一阶段要抽几位
@@ -667,12 +668,77 @@
     return Array.from({ length: MARQUEE_STEPS }, (_, k) => (start + k) % n);
   }
 
-  // 开始揭晓：随机分配号码，进入「揭晓中」。返回命中者 id（找不到返回 null）
+  // ---------- 一次投票抽多组（同号命中）----------
+  //   同一个 POLL 同时抽 k 组、每组人数相同；揭晓时每组各自随机分号码，投出来的号码在每组各命中一人。
+  //   只用在普通轮；奖项阶段、决赛一律一次一组。modeConfig.multiGroupMax = 每次最多几组（1 = 关闭）。
+  //   数据：activeGroupIds / activeGroupMembers 仍是全部组员（旧画面照样能显示），组员多一个 g = 第几组；pollGroupCount = 组数。
+  const GROUP_LETTERS = 'ABCD';
+  function multiGroupMax(st) {
+    const n = parseInt(st.modeConfig && st.modeConfig.multiGroupMax, 10);
+    return isNaN(n) ? 1 : Math.max(1, Math.min(GROUP_LETTERS.length, n));
+  }
+  function groupCountOf(st) {
+    const k = parseInt(st.pollGroupCount, 10) || 0;
+    return k > 1 ? k : 1;
+  }
+  // 当前 POLL 的各组组员（一次一组时 = [全部组员]）
+  function groupsOf(st) {
+    const members = st.activeGroupMembers || [];
+    const k = groupCountOf(st);
+    if (k <= 1) return [members];
+    const out = Array.from({ length: k }, () => []);
+    members.forEach(m => { const g = parseInt(m.g, 10); if (g >= 0 && g < k) out[g].push(m); });
+    return out;
+  }
+  // 每组几人（= 票选号上限）
+  function groupSizeOf(st) {
+    const gs = groupsOf(st);
+    return gs.length ? gs[0].length : 0;
+  }
+  // 抽 k 组、每组 s 人之后，后面还能不能刚好落在目标人数
+  function isMultiFeasible(st, ri, s, k) {
+    const r = st.rounds[ri];
+    if (!r || getRoundStage(st, ri) !== 'normal') return k === 1 && isGroupSizeFeasible(st, ri, s);
+    const pending = pendingOf(r).length;
+    if (s < 2 || s > MAX_GROUP || k < 1 || s * k > pending) return false;
+    if (k === 1) return isGroupSizeFeasible(st, ri, s);
+    if (!modeOn(st)) return true;
+    return bestRemainingGroups(pending - s * k, passedOf(r).length + k, planOf(st)).cost < Infinity;
+  }
+  // 系统建议这次抽几组（每组 s 人）：按整场规划，本轮还要抽几组同样人数的组，最多 multiGroupMax 组
+  function suggestedGroupCount(st, ri, s) {
+    const max = multiGroupMax(st);
+    const r = st.rounds[ri];
+    if (max <= 1 || !r || getRoundStage(st, ri) !== 'normal') return 1;
+    const pending = pendingOf(r).length;
+    let same = Math.floor(pending / s);
+    const plan = modeOn(st) ? bestRemainingGroups(pending, passedOf(r).length, planOf(st)) : null;
+    if (plan && plan.g) {
+      const q = Math.floor(pending / plan.g), extra = pending % plan.g;
+      same = s === q + 1 ? extra : s === q ? plan.g - extra : 0;
+    }
+    for (let k = Math.min(max, Math.max(1, same)); k > 1; k--) if (isMultiFeasible(st, ri, s, k)) return k;
+    return 1;
+  }
+
+  // 开始揭晓：随机分配号码，进入「揭晓中」。返回命中者 id（找不到返回 null；多组时返回 A 组命中者）
   function beginReveal(st) {
     const members = st.activeGroupMembers || [];
     if (!members.length || !st.triggerNumber) return null;
-    const nums = shuffle(Array.from({ length: members.length }, (_, i) => i + 1));
-    st.activeGroupMembers = members.map((m, i) => ({ ...m, displayNumber: nums[i] }));
+    if (groupCountOf(st) > 1) {
+      const groups = groupsOf(st);
+      const size = groups[0].length;
+      if (groups.some(g => g.length !== size) || st.triggerNumber > size) return null;
+      const num = {};
+      groups.forEach(g => {
+        const nums = shuffle(Array.from({ length: g.length }, (_, i) => i + 1));
+        g.forEach((m, i) => { num[String(m.id)] = nums[i]; });
+      });
+      st.activeGroupMembers = members.map(m => ({ ...m, displayNumber: num[String(m.id)] }));
+    } else {
+      const nums = shuffle(Array.from({ length: members.length }, (_, i) => i + 1));
+      st.activeGroupMembers = members.map((m, i) => ({ ...m, displayNumber: nums[i] }));
+    }
     const win = st.activeGroupMembers.find(m => m.displayNumber === st.triggerNumber);
     if (!win) return null;
     st.pkStage = 'revealing';
@@ -683,11 +749,29 @@
   // 揭晓结算（跑马灯播完后）
   function settleReveal(st, by) {
     if (st.pkStage !== 'revealing') return null;
+    if (groupCountOf(st) > 1) return settleMulti(st, by);
     const m = (st.activeGroupMembers || []).find(x => x.displayNumber === st.triggerNumber);
     if (!m) return null;
     const ri = st.drawRoundIndex || 0;
     const pollLabel = `POLL #${st.currentPollNumber || 1} (#${st.triggerNumber})`;
     return applyWinner(st, ri, m.id, pollLabel, st.activeGroupIds || [], by);
+  }
+  // 多组结算：逐组走 applyWinner（每组一条开奖记录，标签 POLL #12A (#3)）
+  function settleMulti(st, by) {
+    const groups = groupsOf(st).map(g => g.map(m => ({ ...m })));
+    const trig = st.triggerNumber, poll = st.currentPollNumber || 1;
+    const ri = st.drawRoundIndex || 0;
+    const wins = groups.map(g => g.find(m => m.displayNumber === trig));
+    if (wins.some(w => !w)) return null;
+    let last = null; const names = [];
+    groups.forEach((g, gi) => {
+      st.activeGroupMembers = g; st.activeGroupIds = g.map(m => String(m.id));
+      st.currentPollNumber = poll; st.triggerNumber = trig;
+      const res = applyWinner(st, ri, wins[gi].id, `POLL #${poll}${GROUP_LETTERS[gi]} (#${trig})`, st.activeGroupIds, by);
+      if (res) { last = res; names.push(res.name); }
+    });
+    if (!last) return null;
+    return { stage: last.stage, name: names.join(' / '), names, newRoundIndex: last.newRoundIndex, groups: groups.length };
   }
 
   // ---------- 进度提示（后台与前台共用）----------
@@ -740,6 +824,7 @@
 
   global.DrawLogic = {
     MARQUEE_STEPS, MARQUEE_MS, REVEAL_SETTLE_MS, marqueeDelays, marqueeSequence, beginReveal, settleReveal, progressInfo,
+    GROUP_LETTERS, multiGroupMax, groupCountOf, groupsOf, groupSizeOf, isMultiFeasible, suggestedGroupCount,
     bumpRev, pollSignature, PRESENCE_PATH, pathsFor, fakeBuyerCSV, PRESENCE_BEAT_MS, presenceActive, platformOf, animationLockMs, lockRemainingMs,
     PODIUM_THIRD_LABEL, PODIUM_FINAL_LABEL, MAX_GROUP, randomInt, shuffle,
     modeOn, isMode2, consolationN, targetOf, countConsolation, consolationDone,

@@ -149,6 +149,10 @@
     ['Shopee 直播间盲抽 PK 组', 'Shopee Live Blind Draw PK Group', 'Kumpulan PK Cabutan Rawak Shopee Live'],
     ['🔥 盲抽 PK 组', '🔥 PK Group', '🔥 Kumpulan PK'],
     ['当前直播盲抽 PK 组', 'Current live PK group', 'Kumpulan PK semasa'],
+    // —— 一次投票多组 ——
+    ['组同号', 'groups · same no.', 'kumpulan · no. sama'],
+    ['A 组', 'Group A', 'Kumpulan A'], ['B 组', 'Group B', 'Kumpulan B'], ['C 组', 'Group C', 'Kumpulan C'], ['D 组', 'Group D', 'Kumpulan D'],
+    ['· 🎯 成功晋级', '· 🎯 Advanced', '· 🎯 Mara'],
     ['🎯 本轮票选号', '🎯 Winning vote no.', '🎯 Nombor undian'],
     ['⏳ 正在等待票选号…', '⏳ Waiting for the vote number…', '⏳ Menunggu nombor undian…'],
     ['正在等待票选号…', 'Waiting for the\nvote number…', 'Menunggu\nnombor undian…'],
