@@ -670,7 +670,7 @@
 
   // ---------- 一次投票抽多组（同号命中）----------
   //   同一个 POLL 同时抽 k 组、每组人数相同；揭晓时每组各自随机分号码，投出来的号码在每组各命中一人。
-  //   只用在普通轮；奖项阶段、决赛一律一次一组。modeConfig.multiGroupMax = 每次最多几组（1 = 关闭）。
+  //   用在普通轮、安慰奖、入围奖阶段；季军、冠亚军一律一次一组。modeConfig.multiGroupMax = 每次最多几组（1 = 关闭）。
   //   数据：activeGroupIds / activeGroupMembers 仍是全部组员（旧画面照样能显示），组员多一个 g = 第几组；pollGroupCount = 组数。
   const GROUP_LETTERS = 'ABCD';
   function multiGroupMax(st) {
@@ -696,26 +696,35 @@
     return gs.length ? gs[0].length : 0;
   }
   // 抽 k 组、每组 s 人之后，后面还能不能刚好落在目标人数
+  // 哪些阶段可以一次抽多组：普通轮 + 安慰奖 / 入围奖阶段（季军、冠亚军一律一次一组，保留紧张感）
+  const MULTI_STAGES = ['normal', 'consolation', 'finalist'];
+  function multiStageOK(st, ri) { return MULTI_STAGES.includes(getRoundStage(st, ri)); }
   function isMultiFeasible(st, ri, s, k) {
     const r = st.rounds[ri];
-    if (!r || getRoundStage(st, ri) !== 'normal') return k === 1 && isGroupSizeFeasible(st, ri, s);
+    if (!r) return false;
+    const stage = getRoundStage(st, ri);
+    if (!MULTI_STAGES.includes(stage)) return k === 1 && isGroupSizeFeasible(st, ri, s);
     const pending = pendingOf(r).length;
     if (s < 2 || s > MAX_GROUP || k < 1 || s * k > pending) return false;
+    if (stage !== 'normal') return k <= Math.max(1, stageNeed(st, ri) - stageGot(st, ri));   // 奖项阶段：组数不超过还剩的名额
     if (k === 1) return isGroupSizeFeasible(st, ri, s);
     if (!modeOn(st)) return true;
     return bestRemainingGroups(pending - s * k, passedOf(r).length + k, planOf(st)).cost < Infinity;
   }
-  // 系统建议这次抽几组（每组 s 人）：按整场规划，本轮还要抽几组同样人数的组，最多 multiGroupMax 组
+  // 系统建议这次抽几组（每组 s 人）：普通轮按整场规划，本轮还要抽几组同样人数的组；奖项阶段按还剩的名额；最多 multiGroupMax 组
   function suggestedGroupCount(st, ri, s) {
     const max = multiGroupMax(st);
     const r = st.rounds[ri];
-    if (max <= 1 || !r || getRoundStage(st, ri) !== 'normal') return 1;
+    if (max <= 1 || !r || !multiStageOK(st, ri)) return 1;
     const pending = pendingOf(r).length;
     let same = Math.floor(pending / s);
-    const plan = modeOn(st) ? bestRemainingGroups(pending, passedOf(r).length, planOf(st)) : null;
-    if (plan && plan.g) {
-      const q = Math.floor(pending / plan.g), extra = pending % plan.g;
-      same = s === q + 1 ? extra : s === q ? plan.g - extra : 0;
+    if (getRoundStage(st, ri) !== 'normal') same = Math.min(same, stageNeed(st, ri) - stageGot(st, ri));
+    else {
+      const plan = modeOn(st) ? bestRemainingGroups(pending, passedOf(r).length, planOf(st)) : null;
+      if (plan && plan.g) {
+        const q = Math.floor(pending / plan.g), extra = pending % plan.g;
+        same = s === q + 1 ? extra : s === q ? plan.g - extra : 0;
+      }
     }
     for (let k = Math.min(max, Math.max(1, same)); k > 1; k--) if (isMultiFeasible(st, ri, s, k)) return k;
     return 1;
@@ -824,7 +833,7 @@
 
   global.DrawLogic = {
     MARQUEE_STEPS, MARQUEE_MS, REVEAL_SETTLE_MS, marqueeDelays, marqueeSequence, beginReveal, settleReveal, progressInfo,
-    GROUP_LETTERS, multiGroupMax, groupCountOf, groupsOf, groupSizeOf, isMultiFeasible, suggestedGroupCount,
+    GROUP_LETTERS, multiGroupMax, groupCountOf, groupsOf, groupSizeOf, isMultiFeasible, suggestedGroupCount, multiStageOK,
     bumpRev, pollSignature, PRESENCE_PATH, pathsFor, fakeBuyerCSV, PRESENCE_BEAT_MS, presenceActive, platformOf, animationLockMs, lockRemainingMs,
     PODIUM_THIRD_LABEL, PODIUM_FINAL_LABEL, MAX_GROUP, randomInt, shuffle,
     modeOn, isMode2, consolationN, targetOf, countConsolation, consolationDone,

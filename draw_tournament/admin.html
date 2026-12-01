@@ -229,14 +229,14 @@
         </div>
 
         <div class="bg-slate-900/60 p-3 rounded-md border-2 border-emerald-500/40 space-y-2">
-          <label class="block text-emerald-300 font-bold mb-1">🧩 一次投票最多抽几组（普通轮）</label>
+          <label class="block text-emerald-300 font-bold mb-1">🧩 一次投票最多抽几组</label>
           <select id="drawMultiGroupMax" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-center font-bold text-emerald-300 focus:outline-none focus:border-emerald-500">
             <option value="1">1 组（关闭，和以前一样）</option>
             <option value="2">最多 2 组</option>
             <option value="3">最多 3 组</option>
             <option value="4">最多 4 组</option>
           </select>
-          <p class="text-[10px] text-slate-400 leading-relaxed">同一个 Shopee 投票同时决定几组：每组人数相同，揭晓时每组各自随机分号码，投出来的号码在每组各命中一人。只用在普通轮；安慰奖、入围奖、季军、冠亚军阶段自动改回一次一组。</p>
+          <p class="text-[10px] text-slate-400 leading-relaxed">同一个 Shopee 投票同时决定几组：每组人数相同，揭晓时每组各自随机分号码，投出来的号码在每组各命中一人。用在普通轮、安慰奖、入围奖阶段（奖项阶段组数不会超过还剩的名额）；季军、冠亚军阶段自动改回一次一组。</p>
         </div>
 
         <div class="bg-slate-900/60 p-3 rounded-md border-2 border-sky-500/40 space-y-2">
@@ -724,7 +724,7 @@
 
     // 👉 高亮下一步要按的按钮
     function updateNextStepHint() {
-      const ids = ['refreshSheetsBtn', 'pickRandomGroupBtn', 'triggerButtonsContainer', 'adminRevealBtn', 'advanceNextRoundBtn', 'exportPdfBtn'];
+      const ids = ['refreshSheetsBtn', 'triggerButtonsContainer', 'adminRevealBtn', 'advanceNextRoundBtn', 'exportPdfBtn'];   // 抽组按钮不再闪：顶部步骤条已经是主按钮
       let target = null;
       const r = state.rounds && state.rounds[currentRoundIndex];
       const hasList = state.rounds && state.rounds[0] && (state.rounds[0].candidates || []).length > 0;
@@ -759,8 +759,8 @@
     let __sbHtml = '', __sbFlow = null;
     function sbFlow() {
       if (!__sbFlow) { try { __sbFlow = JSON.parse(localStorage.getItem(SB_FLOW_KEY) || 'null'); } catch (e) {} }
-      const sig = DrawLogic.pollSignature(state);
-      if (!__sbFlow || __sbFlow.sig !== sig) __sbFlow = { sig };
+      const sig = 'poll' + (state.currentPollNumber || 0);   // 按 POLL 号：重抽名单时 Shopee 投票还是同一个，不退回第 ② 步
+      if (!__sbFlow || __sbFlow.sig !== sig || (__sbFlow.openedAt && Date.now() - __sbFlow.openedAt > 2 * 3600 * 1000)) __sbFlow = { sig };   // 超过 2 小时的旧记录（例如重置后同号）不用
       return __sbFlow;
     }
     function sbSaveFlow() { try { localStorage.setItem(SB_FLOW_KEY, JSON.stringify(__sbFlow)); } catch (e) {} }
@@ -786,14 +786,14 @@
         if (why && /推进/.test(why)) return { step: 0, icon: '⏩', meta: '本轮结束', title: '本轮名单已抽完', detail: '按右边推进到下一轮', btn: '⏩ 锁定晋级并推进', act: 'createNewRound()' };
         if (why) return { step: 0, icon: '⏸', meta, title: '暂时不能抽组', detail: escapeHtml(why) };
         const size = DrawLogic.plannedGroupSize(state, currentRoundIndex);
-        const k = size > 1 && DrawLogic.getRoundStage(state, currentRoundIndex) === 'normal' ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
-        return { step: 0, icon: '🎲', meta, title: '抽下一组', detail: `系统建议 <b>${k > 1 ? `${k} 组 × ` : ''}${size} 人</b>　·　抽好后去 Shopee 开投票`, btn: sbFindPickLabel(), act: 'pickRandomGroup()' };
+        const k = size > 1 && DrawLogic.multiStageOK(state, currentRoundIndex) ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
+        return { step: 0, icon: '🎲', meta, title: '抽下一组', detail: `系统建议 <b>${k > 1 ? `${k} 组 × ${size} 人` : `每组 ${size} 人`}</b> · 抽好后去 Shopee 开投票`, btn: sbFindPickLabel(), act: 'pickRandomGroup()' };
       }
 
       const n = DrawLogic.groupSizeOf(state) || (state.activeGroupIds || []).length;
       const opts = Array.from({ length: n }, (_, i) => i + 1).join('、');
       const lockLeft = DrawLogic.lockRemainingMs(state);
-      const lockNote = lockLeft > 0 ? `　·　<span style="color:#fca5a5">大屏抽组动画还有 <span id="sbLock"></span> 秒</span>` : '';
+      const lockNote = lockLeft > 0 ? ` <span style="color:#fca5a5">· 大屏抽组动画还有 <span id="sbLock"></span> 秒</span>` : '';
       const redo = `<button class="sb-link" onclick="pickRandomGroup()">名单要重抽？</button>`;
 
       if (state.triggerNumber) {
@@ -809,7 +809,7 @@
         return { step: 3, icon: '🎯', meta, title: '输入 Shopee 最高票的号码', detail: `点右边的号码（也可以点下面 POLL 区的 #1 ~ #${n}）${lockNote}`, html: nums, extra: `<button class="sb-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>` };
       }
       if (f.openedAt) return { step: 2, icon: '⏳', meta, title: `观众投票中… <span id="sbTimer" style="font-family:monospace;color:#7dd3fc"></span>`, detail: `在 Shopee 结束投票后，回来按右边${lockNote}`, btn: '⏹ 投票已结束', act: 'sbVoteClosed()' };
-      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `选项填 <b>${opts}</b>${groupsN > 1 ? `　·　${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''}　·　开好后回来按右边${lockNote}`,
+      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `选项填 <b>${opts}</b>${groupsN > 1 ? ` · ${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''} · 开好后回来按右边${lockNote}`,
         btn: '✅ 投票已开好', act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
     }
 
@@ -924,11 +924,12 @@
       const pendN = ((state.rounds[currentRoundIndex] || {}).candidates || []).filter(c => c.status === 'pending').length;
       const allIn = (stage === 'third' || stage === 'final') && size === pendN;
       const kOpen = DrawLogic.groupCountOf(state);
-      const kNext = size > 1 && stage === 'normal' ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
+      const kNext = size > 1 && DrawLogic.multiStageOK(state, currentRoundIndex) ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
       if (open) { icon = '🔄'; text = `重抽本组 (POLL #${state.currentPollNumber}${kOpen > 1 ? ` · ${kOpen}组` : ''})`; }
       else text += ` (POLL #${(state.pollCount || 0) + 1}${size > 1 && !allIn ? ` · ${kNext > 1 ? `${kNext}组×` : ''}${size}人` : ''})`;
       btn.innerHTML = `<span>${icon}</span><span>${text}</span>`;
-      btn.className = "px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-[11px] rounded shadow-lg flex items-center space-x-1 transition transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:from-slate-700 disabled:to-slate-600 disabled:text-slate-400 disabled:transform-none";
+      // 主要操作在顶部步骤条；这里改成灰色备用按钮，避免两个金色按钮看起来像两件事
+      btn.className = "px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 font-bold text-[11px] rounded shadow flex items-center space-x-1 transition transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none";
     }
 
     function openDrawSettingsModal() {
@@ -1515,12 +1516,14 @@
         else tail = need <= 1 ? (pending.length === 2 ? '另一位自动为 🥈 亚军。' : '其余自动为 🥈 亚军。') : `其余回名单池（冠军还差 ${need} 位）。`;
         if (!confirm(`${redo ? '🔄 重新开始' : '🎲 开始'}${rank}盲抽 (POLL #${pollNo})\n\n全员 ${pending.length} 人上台，命中者为【${rank}】，${tail}`)) return;
         size = pending.length;
-      } else if (stage === 'normal' && DrawLogic.multiGroupMax(state) > 1 && DrawLogic.suggestedGroupCount(state, ri, size) > 1) {
+      } else if (DrawLogic.multiStageOK(state, ri) && DrawLogic.multiGroupMax(state) > 1 && DrawLogic.suggestedGroupCount(state, ri, size) > 1) {
         // 🧩 一次投票抽多组：每组人数用系统建议，这里只问抽几组
         const sug = DrawLogic.suggestedGroupCount(state, ri, size);
         let maxK = 1;
         for (let k = DrawLogic.multiGroupMax(state); k > 1; k--) if (DrawLogic.isMultiFeasible(state, ri, size, k)) { maxK = k; break; }
-        const input = prompt(`${redo ? '🔄 重抽' : '🎲 盲抽'} POLL #${pollNo}（命中者晋级，其余淘汰）\n\n🧩 这次投票同时抽几组？每组 ${size} 人。\n同一个 Shopee 投票号码，每组各命中一人。\n系统建议 ${sug} 组（最多 ${maxK} 组）\n\n组数：`, String(sug));
+        const whatM = { consolation: '每组命中者得 🎁 安慰奖，其余回名单池', finalist: '每组命中者得 🎖️ 入围奖，其余回名单池' }[stage] || '每组命中者晋级，其余淘汰';
+        const leftM = stage !== 'normal' ? `\n（${stage === 'consolation' ? '安慰奖' : '入围奖'}还差 ${need} 位，组数不会超过这个数）` : '';
+        const input = prompt(`${redo ? '🔄 重抽' : '🎲 盲抽'} POLL #${pollNo}（${whatM}）\n\n🧩 这次投票同时抽几组？每组 ${size} 人。\n同一个 Shopee 投票号码，每组各命中一人。${leftM}\n系统建议 ${sug} 组（最多 ${maxK} 组）\n\n组数：`, String(sug));
         if (input === null) return;
         const k = parseInt(input, 10);
         if (isNaN(k) || k < 1 || k > maxK) { alert(`⚠️ 组数需在 1 ~ ${maxK} 之间。`); return; }
