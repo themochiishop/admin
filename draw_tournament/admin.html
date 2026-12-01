@@ -91,6 +91,30 @@
     @keyframes nextStepPulse { 0%, 100% { box-shadow: 0 0 0 2px #fbbf24, 0 0 10px 2px rgba(251,191,36,.55); } 50% { box-shadow: 0 0 0 4px #fde68a, 0 0 22px 6px rgba(251,191,36,.85); } }
     .next-step { animation: nextStepPulse 1.1s ease-in-out infinite !important; position: relative; z-index: 5; }
     .next-step-group { border-radius: 8px; padding: 2px; }
+    /* 🧭 直播步骤条 */
+    #liveStepBar { background: linear-gradient(180deg, #0b1220, #111827); padding: 10px 16px 12px; border-top: 2px solid var(--sb-color, #f59e0b); }
+    #liveStepBar .sb-in { max-width: 1600px; margin: 0 auto; }
+    #liveStepBar .sb-steps { display: flex; gap: 6px; margin-bottom: 10px; }
+    #liveStepBar .sb-step { flex: 1; text-align: center; padding: 6px 4px; border-radius: 6px; font-size: 13px; font-weight: 700; background: #1e293b; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #liveStepBar .sb-step.done { background: #064e3b; color: #6ee7b7; }
+    #liveStepBar .sb-step.now { background: var(--sb-color); color: #0f172a; font-weight: 900; box-shadow: 0 0 14px var(--sb-glow); }
+    #liveStepBar .sb-sep { color: #475569; align-self: center; }
+    #liveStepBar .sb-main { display: flex; align-items: center; gap: 16px; }
+    #liveStepBar .sb-icon { font-size: 34px; line-height: 1; }
+    #liveStepBar .sb-meta { font-size: 11px; color: #94a3b8; font-weight: 700; letter-spacing: 1px; }
+    #liveStepBar .sb-title { font-size: 22px; font-weight: 900; color: #f8fafc; line-height: 1.3; }
+    #liveStepBar .sb-detail { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
+    #liveStepBar .sb-detail b { color: #fde68a; }
+    #liveStepBar .sb-act { text-align: center; flex-shrink: 0; }
+    #liveStepBar .sb-btn { padding: 12px 26px; border-radius: 8px; font-size: 18px; font-weight: 900; color: #0f172a; background: var(--sb-color); box-shadow: 0 0 18px var(--sb-glow); border: 2px solid rgba(255,255,255,.2); transition: transform .1s; }
+    #liveStepBar .sb-btn:hover { filter: brightness(1.1); }
+    #liveStepBar .sb-btn:active { transform: scale(.96); }
+    #liveStepBar .sb-num { padding: 10px 16px; margin: 0 3px; font-size: 20px; }
+    #liveStepBar .sb-link { font-size: 11px; color: #94a3b8; margin-top: 4px; text-decoration: underline; cursor: pointer; background: none; border: 0; }
+    #liveStepBar .sb-link:hover { color: #e2e8f0; }
+    @keyframes sbFlash { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 50% { box-shadow: inset 0 0 0 4px var(--sb-color); } }
+    #liveStepBar.sb-flash { animation: sbFlash .5s ease-in-out 3; }
+    @media (max-width: 767px) { #liveStepBar .sb-steps { display: none; } #liveStepBar .sb-main { flex-wrap: wrap; } #liveStepBar .sb-title { font-size: 18px; } }
 </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
@@ -144,6 +168,8 @@
         </button>
       </div>
     </div>
+    <!-- 🧭 直播步骤条：现在做什么 + 下一步按钮（跟着标题栏固定在最上方） -->
+    <div id="liveStepBar" class="hidden"></div>
   </header>
 
   <div id="recordsModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
@@ -724,7 +750,107 @@
       });
     }
 
+    // ===== 🧭 直播步骤条 =====
+    //   ① 抽组 → ② Shopee 开投票 → ③ 等观众投票 → ④ 输入票选号 → ⑤ 揭晓
+    //   ②③ 系统看不到 Shopee，只记在这台电脑（localStorage），不写进抽奖数据；直接点票选号也会跳过
+    const SB_STEPS = ['抽组', 'Shopee 开投票', '等观众投票', '输入票选号', '揭晓'];
+    const SB_COLORS = ['#f59e0b', '#f59e0b', '#38bdf8', '#f43f5e', '#10b981'];
+    const SB_FLOW_KEY = 'mochii_poll_flow' + (typeof IS_TEST !== 'undefined' && IS_TEST ? '_test' : '');
+    let __sbHtml = '', __sbFlow = null;
+    function sbFlow() {
+      if (!__sbFlow) { try { __sbFlow = JSON.parse(localStorage.getItem(SB_FLOW_KEY) || 'null'); } catch (e) {} }
+      const sig = DrawLogic.pollSignature(state);
+      if (!__sbFlow || __sbFlow.sig !== sig) __sbFlow = { sig };
+      return __sbFlow;
+    }
+    function sbSaveFlow() { try { localStorage.setItem(SB_FLOW_KEY, JSON.stringify(__sbFlow)); } catch (e) {} }
+    function sbVoteOpened() { const f = sbFlow(); f.openedAt = Date.now(); delete f.closedAt; sbSaveFlow(); renderLiveStepBar(true); }
+    function sbVoteClosed() { const f = sbFlow(); if (!f.openedAt) f.openedAt = Date.now(); f.closedAt = Date.now(); sbSaveFlow(); renderLiveStepBar(true); }
+    function sbBackToVoting() { const f = sbFlow(); delete f.closedAt; if (!f.openedAt) f.openedAt = Date.now(); sbSaveFlow(); renderLiveStepBar(true); }
+    function sbFmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+    function sbFindPickLabel() { const b = document.getElementById('pickRandomGroupBtn'); return b ? b.innerText.replace(/\s+/g, ' ').trim() : '🎲 随机盲抽组'; }
+
+    // 算出现在在哪一步、显示什么
+    function liveStepView() {
+      const hasList = state.rounds && state.rounds[0] && (state.rounds[0].candidates || []).length > 0;
+      const poll = state.currentPollNumber;
+      const groupsN = DrawLogic.groupCountOf(state);
+      const meta = poll ? `POLL #${poll}${groupsN > 1 ? ` · ${groupsN} 组同号` : ''}` : `下一个 POLL #${(state.pollCount || 0) + 1}`;
+      if (!hasList) return { step: 0, icon: '📥', meta: '开始前', title: '先导入买家名单', detail: '点【🔄 刷新 / 导入名单】', btn: '🔄 导入名单', act: 'fetchGoogleSheetsData(true)' };
+      if (DrawLogic.isTournamentFinished(state)) return { step: 4, done: true, icon: '🏁', meta: '比赛结束', title: '全部奖项已抽完 🎉', detail: '可以导出 PDF 结果，或到领奖追踪发布得奖名单', btn: '📄 导出 PDF', act: 'exportResultsToPDF()' };
+      if (currentRoundIndex !== state.rounds.length - 1) return { step: 0, icon: '📑', meta: '查看旧轮次中', title: '你正在看以前的轮次', detail: '直播操作要回到最新一轮', btn: '↪ 回到最新一轮', act: `switchRound(${state.rounds.length - 1})` };
+
+      if (state.pkStage === 'revealing') return { step: 4, icon: '🎰', meta, title: '揭晓中… 各画面跑马灯', detail: `票选号 <b>#${state.triggerNumber}</b> · 约 7 秒后自动结算，然后回到 ① 抽组` };
+      if (!hasOpenPoll()) {
+        const why = pickBlockReason();
+        if (why && /推进/.test(why)) return { step: 0, icon: '⏩', meta: '本轮结束', title: '本轮名单已抽完', detail: '按右边推进到下一轮', btn: '⏩ 锁定晋级并推进', act: 'createNewRound()' };
+        if (why) return { step: 0, icon: '⏸', meta, title: '暂时不能抽组', detail: escapeHtml(why) };
+        const size = DrawLogic.plannedGroupSize(state, currentRoundIndex);
+        const k = size > 1 && DrawLogic.getRoundStage(state, currentRoundIndex) === 'normal' ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
+        return { step: 0, icon: '🎲', meta, title: '抽下一组', detail: `系统建议 <b>${k > 1 ? `${k} 组 × ` : ''}${size} 人</b>　·　抽好后去 Shopee 开投票`, btn: sbFindPickLabel(), act: 'pickRandomGroup()' };
+      }
+
+      const n = DrawLogic.groupSizeOf(state) || (state.activeGroupIds || []).length;
+      const opts = Array.from({ length: n }, (_, i) => i + 1).join('、');
+      const lockLeft = DrawLogic.lockRemainingMs(state);
+      const lockNote = lockLeft > 0 ? `　·　<span style="color:#fca5a5">大屏抽组动画还有 <span id="sbLock"></span> 秒</span>` : '';
+      const redo = `<button class="sb-link" onclick="pickRandomGroup()">名单要重抽？</button>`;
+
+      if (state.triggerNumber) {
+        const canReveal = !publicAdminActive;
+        return { step: 4, icon: '🎯', meta, title: `票选号 #${state.triggerNumber} · 点「揭晓」`,
+          detail: canReveal ? '大屏、手机同时跑马灯约 7 秒，结算后自动回到 ① 抽组' : '前台大屏主播在线：请在<b>大屏</b>上点【揭晓】',
+          btn: canReveal ? DrawLogic.revealLabel(state).icon + ' ' + DrawLogic.revealLabel(state).text : '', act: 'revealPKWinner()',
+          extra: `<button class="sb-link" onclick="setTriggerNumber(${state.triggerNumber})">号码选错了？取消重选</button>` };
+      }
+      const f = sbFlow();
+      if (f.closedAt) {
+        const nums = Array.from({ length: n }, (_, i) => `<button class="sb-btn sb-num" onclick="setTriggerNumber(${i + 1})">#${i + 1}</button>`).join('');
+        return { step: 3, icon: '🎯', meta, title: '输入 Shopee 最高票的号码', detail: `点右边的号码（也可以点下面 POLL 区的 #1 ~ #${n}）${lockNote}`, html: nums, extra: `<button class="sb-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>` };
+      }
+      if (f.openedAt) return { step: 2, icon: '⏳', meta, title: `观众投票中… <span id="sbTimer" style="font-family:monospace;color:#7dd3fc"></span>`, detail: `在 Shopee 结束投票后，回来按右边${lockNote}`, btn: '⏹ 投票已结束', act: 'sbVoteClosed()' };
+      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `选项填 <b>${opts}</b>${groupsN > 1 ? `　·　${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''}　·　开好后回来按右边${lockNote}`,
+        btn: '✅ 投票已开好', act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
+    }
+
+    function renderLiveStepBar(force) {
+      const bar = document.getElementById('liveStepBar');
+      if (!bar || !__adminListenersStarted) return;
+      const v = liveStepView();
+      const color = v.done ? '#10b981' : SB_COLORS[v.step];
+      const steps = SB_STEPS.map((s, k) => {
+        const cls = v.done || k < v.step ? 'done' : k === v.step ? 'now' : '';
+        return `<div class="sb-step ${cls}">${cls === 'done' ? '✓' : '①②③④⑤'[k]} ${s}</div>`;
+      }).join('<div class="sb-sep">›</div>');
+      const act = v.html ? `<div>${v.html}</div>` : (v.btn ? `<button class="sb-btn" onclick="${v.act}">${escapeHtml(v.btn)}</button>` : '');
+      const html = `<div class="sb-in"><div class="sb-steps">${steps}</div>
+        <div class="sb-main"><div class="sb-icon">${v.icon}</div>
+          <div class="flex-1 min-w-0"><div class="sb-meta">${escapeHtml(v.meta)}${v.done ? '' : ` · 现在第 ${v.step + 1} / 5 步`}</div><div class="sb-title">${v.title}</div><div class="sb-detail">${v.detail}</div></div>
+          <div class="sb-act">${act}${v.extra || ''}</div></div></div>`;
+      bar.style.setProperty('--sb-color', color);
+      bar.style.setProperty('--sb-glow', color + '99');
+      bar.classList.remove('hidden');
+      if (force || html !== __sbHtml) { __sbHtml = html; bar.innerHTML = html; }
+      // 只更新秒数，不重画按钮（避免按下去的瞬间按钮被换掉）
+      const tm = document.getElementById('sbTimer');
+      if (tm) { const f = sbFlow(); tm.textContent = f.openedAt ? sbFmt(Date.now() - f.openedAt) : ''; }
+      const lk = document.getElementById('sbLock');
+      if (lk) lk.textContent = Math.ceil(DrawLogic.lockRemainingMs(state) / 1000);
+      // 分页标题：切到 Shopee 时也看得到进度
+      const t = v.done ? '🏁 比赛结束' : `${'①②③④⑤'[v.step]} ${SB_STEPS[v.step]}${state.currentPollNumber && hasOpenPoll() ? ` · POLL #${state.currentPollNumber}` : ''}`;
+      const want = `${t} | ${IS_TEST ? '🧪 ' : ''}直播控制台`;
+      if (document.title !== want) document.title = want;
+    }
+    // 从 Shopee 切回来：步骤条闪一下
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      const bar = document.getElementById('liveStepBar');
+      if (!bar) return;
+      bar.classList.remove('sb-flash'); void bar.offsetWidth; bar.classList.add('sb-flash');
+    });
+
     function renderWorkflowStatus() {
+      try { renderLiveStepBar(); } catch (e) { console.warn('步骤条', e); }
       try { updateNextStepHint(); } catch (e) {}
       const bar = document.getElementById('workflowStatusBar');
       const icon = document.getElementById('workflowIcon');
