@@ -91,6 +91,12 @@
     @keyframes nextStepPulse { 0%, 100% { box-shadow: 0 0 0 2px #fbbf24, 0 0 10px 2px rgba(251,191,36,.55); } 50% { box-shadow: 0 0 0 4px #fde68a, 0 0 22px 6px rgba(251,191,36,.85); } }
     .next-step { animation: nextStepPulse 1.1s ease-in-out infinite !important; position: relative; z-index: 5; }
     .next-step-group { border-radius: 8px; padding: 2px; }
+    /* 📱 手机：「已选票选号 #2 等待前台【揭晓】」换到下一行、横向显示 */
+    @media (max-width: 639px) {
+      #workflowStatusWrap { order: 3; flex-basis: 100%; padding: 0; }
+      #workflowStatusWrap #workflowStatusBar { width: 100%; justify-content: center; }
+      #workflowStatusWrap #workflowText br { display: none; }
+    }
     /* 🧭 直播步骤条 */
     #liveStepBar { background: linear-gradient(180deg, #0b1220, #111827); padding: 10px 16px 12px; border-top: 2px solid var(--sb-color, #f59e0b); }
     #liveStepBar .sb-in { max-width: 1600px; margin: 0 auto; }
@@ -114,7 +120,18 @@
     #liveStepBar .sb-link:hover { color: #e2e8f0; }
     @keyframes sbFlash { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 50% { box-shadow: inset 0 0 0 4px var(--sb-color); } }
     #liveStepBar.sb-flash { animation: sbFlash .5s ease-in-out 3; }
-    @media (max-width: 767px) { #liveStepBar .sb-steps { display: none; } #liveStepBar .sb-main { flex-wrap: wrap; } #liveStepBar .sb-title { font-size: 18px; } }
+    /* 📱 手机：文字在上、按钮在下（占满整行），不再把文字挤成一列 */
+    @media (max-width: 767px) {
+      #liveStepBar { padding: 8px 12px 10px; }
+      #liveStepBar .sb-steps, #liveStepBar .sb-icon { display: none; }
+      #liveStepBar .sb-main { flex-direction: column; align-items: stretch; gap: 8px; }
+      #liveStepBar .sb-main > .flex-1 { flex: none; }
+      #liveStepBar .sb-title { font-size: 18px; }
+      #liveStepBar .sb-act { width: 100%; }
+      #liveStepBar .sb-act > .sb-btn { width: 100%; }
+      #liveStepBar .sb-act > div:first-child:has(.sb-num) { display: flex; gap: 6px; }
+      #liveStepBar .sb-num { flex: 1; margin: 0; padding: 12px 0; }
+    }
 </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
@@ -176,7 +193,7 @@
     <div class="bg-slate-800 border border-slate-700 rounded-lg w-full max-w-5xl shadow-2xl relative flex flex-col" style="max-height: 88vh;">
       <div class="flex flex-wrap items-center justify-between gap-2 p-4 border-b border-slate-700">
         <h3 class="text-base font-bold text-amber-400">📋 开奖记录</h3>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button onclick="downloadBackup()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded" title="下载目前整场比赛的备份文件">💾 备份</button>
           <button onclick="document.getElementById('restoreFileInput').click()" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 text-white text-xs font-bold rounded" title="用备份文件还原比赛">♻️ 还原</button>
           <input type="file" id="restoreFileInput" accept=".json,application/json" class="hidden" onchange="restoreBackupFile(this)">
@@ -429,7 +446,7 @@
               <span id="adminPollBadge" class="text-[10px] bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded shadow">POLL #1</span>
             </div>
 
-            <div class="flex-1 flex justify-center min-w-0 px-2">
+            <div id="workflowStatusWrap" class="flex-1 flex justify-center min-w-0 px-2">
               <div id="workflowStatusBar" class="hidden px-2.5 py-1 rounded border shadow-sm flex items-center space-x-1.5 transition-all duration-300">
                 <span id="workflowIcon" class="text-[12px] animate-pulse">🎲</span>
                 <span id="workflowText" class="text-[11px] font-black tracking-wide">等待操作...</span>
@@ -2058,7 +2075,7 @@
             '</div>' +
           '</div>';
         }).join('');
-        container.innerHTML = '<div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-5 xl:grid-cols-6 gap-x-1.5 gap-y-3 pt-3">' + cardsHtml + '</div>';
+        container.innerHTML = '<div class="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-5 xl:grid-cols-6 gap-x-1.5 gap-y-3 pt-3">' + cardsHtml + '</div>';   // 📱 手机一行 2 个，名字不被截断
       }
       renderAdminOutList(search);
     }
