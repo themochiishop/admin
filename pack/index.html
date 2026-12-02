@@ -214,12 +214,11 @@
     body.wide #tabScan { flex: 0 0 460px; border-right: 1px solid var(--line); }
     body.wide #tabPrep { flex: 0 0 300px; border-left: 1px solid var(--line); }
 
-    /* 🎭 打包中（扫到一包、在扫描分页）：标题栏、统计、「刚刚扫过」盖半透明蒙版，只看这一包（2026-12-02）
-       包裹卡片、下一步提示、保存按钮、扫描框、底部分页都不变；横放（.wide）不用 */
-    body.focus:not(.wide) > .bar, body.focus:not(.wide) > .stats, body.focus:not(.wide) #hist { position: relative; }
-    body.focus:not(.wide) > .bar::after, body.focus:not(.wide) > .stats::after, body.focus:not(.wide) #hist::after {
-      content: ""; position: absolute; inset: 0; background: rgba(15, 23, 42, .6); pointer-events: none; z-index: 5; border-radius: inherit; }
-    body.focus:not(.wide) #hist { min-height: 40px; }
+    /* 🎭 打包中（扫到一包、在扫描分页）：整个画面盖一层半透明蒙版（连空白处），只有这一包的卡片和下面的操作区露出来（2026-12-02）
+       露出来的：包裹卡片、下一步提示、保存按钮、扫描框、底部分页；横放（.wide）不用 */
+    body.focus:not(.wide)::before { content: ""; position: fixed; inset: 0; background: rgba(15, 23, 42, .6); z-index: 40; pointer-events: none; }
+    body.focus:not(.wide) #result, body.focus:not(.wide) > .scanhint, body.focus:not(.wide) > .act,
+    body.focus:not(.wide) > .scanbar, body.focus:not(.wide) > .tabs { position: relative; z-index: 41; }
 
     /* 弹窗：时间段 */
     .modal2 { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
