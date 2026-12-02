@@ -21,6 +21,17 @@
     .prize-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; font-size: .85rem; color: var(--ink); text-align: left; }
     .prize-chip:hover { border-color: #db2777; }
     .prize-chip.on { border-color: #db2777; background: var(--pink-bg); box-shadow: 0 0 0 2px rgba(219,39,119,.15); }
+    .img-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; font-size: .85rem; color: var(--text2); }
+    .img-pick .pthumb { width: 44px; height: 44px; }
+    .img-pick .warn { color: #d97706; font-weight: 600; }
+    .img-grid { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .img-grid .prize-chip { max-width: 260px; }
+    .img-grid .prize-chip > * { pointer-events: none; }
+    .img-grid .prize-chip.sug { border-color: #db2777; }
+    .pimg-btn { position: relative; padding: 0; border: none; background: none; cursor: pointer; flex-shrink: 0; border-radius: 8px; }
+    .pimg-btn > * { pointer-events: none; }
+    .pimg-btn .pen { position: absolute; right: -4px; bottom: -4px; font-size: .7rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 1px 3px; }
+    .pimg-btn:hover .pthumb { outline: 2px solid #db2777; }
     .pthumb { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--soft); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.1rem; }
     .wtable { width: 100%; border-collapse: collapse; font-size: .85rem; }
     .wtable th, .wtable td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--soft); vertical-align: middle; }
@@ -177,6 +188,7 @@
             <label>奖品名称 <span class="req">*</span><input id="fPrize" maxlength="100" placeholder="选上面的奖品，或自己输入"></label>
             <label>期数 <input id="fMonth" maxlength="40" placeholder="例如 October 2026"></label>
           </div>
+          <div id="imgPick"></div>
           <div class="grid2">
             <label>中奖订单编号（「🎁 领奖追踪」靠它自动对应） <input id="fOrderNo" class="mono" maxlength="40" placeholder="按「选这位」会自动填好"></label>
             <label>领取期限（超过还没领取，系统会自动作废） <input id="fDeadline" type="date"></label>
@@ -314,7 +326,7 @@
     let bindings = [];           // { uid, platform, username }
     let wins = [];               // prizeWins
     let periods = [], draw = null, drawId = "", drawMonth = "";
-    let pick = { uid: "", image: "", winnerName: "", orderNo: "" };
+    let pick = { uid: "", image: "", imgNote: "", winnerName: "", orderNo: "" };
     let tab = "unclaimed";
     // 从总览点进来时网址会带分页，例如 #toShip
     { const h = location.hash.slice(1);
@@ -338,6 +350,28 @@
       return { name, q };
     };
     const normName = s => String(s || "").trim().replace(/\s*[x×]\s*\d+\s*$/i, "").toLowerCase();
+    // 🖼️ 奖品图对照：名字一样 → 忽略空格 / 标点后一样 → 字最接近的那一件（中奖名单的名字常常多了几个字）
+    const looseName = s => normName(s).replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+    const STOP = new Set(["with", "for", "and", "the", "by", "from", "of", "in", "de", "set"]);
+    const nameWords = s => new Set(normName(s).replace(/(\d)\.(\d)/g, "$1$2").replace(/(\d)\s+in\s+(\d)/g, "$1in$2")
+      .split(/[^a-z0-9\u4e00-\u9fff]+/).filter(w => w.length > 1 && !STOP.has(w)));
+    function matchPrize(name, items) {
+      if (!name || !items.length) return null;
+      const n = normName(name), l = looseName(name);
+      let hit = items.find(p => normName(p.name) === n);
+      if (hit) return { item: hit, exact: true };
+      hit = items.find(p => looseName(p.name) === l);
+      if (hit) return { item: hit, exact: true };
+      const a = nameWords(name);
+      const scored = items.map(p => {
+        const b = nameWords(p.name), both = [...a].filter(w => b.has(w)).length;
+        return { item: p, both, cover: both / (Math.min(a.size, b.size) || 1), jac: both / ((new Set([...a, ...b])).size || 1) };
+      }).filter(x => x.both >= 2 && x.cover >= 0.8).sort((x, y) => y.cover - x.cover || y.jac - x.jac);
+      if (!scored.length) return null;
+      // 两件分数太接近（例如好几款 Lattafa）就不猜，让人自己选
+      if (scored[1] && scored[0].cover - scored[1].cover < 0.01 && scored[0].jac - scored[1].jac < 0.1) return null;
+      return { item: scored[0].item, exact: false };
+    }
 
     function readShip(root) {
       const v = f => ((root.querySelector(`[data-f="${f}"]`) || {}).value || "").trim();
@@ -447,18 +481,50 @@
     }
 
     // ---------- 奖品清单 ----------
-    function prizeItems() {
-      if (!draw) return [];
-      let items = Array.isArray(draw.prizeItems) ? draw.prizeItems : Object.values(draw.prizeItems || {});
+    function prizeItems(d = draw) {
+      if (!d) return [];
+      let items = Array.isArray(d.prizeItems) ? d.prizeItems : Object.values(d.prizeItems || {});
       items = items.filter(x => x && typeof x.n === "string" && x.n.trim())
         .map(x => ({ ...splitPrize(x), img: isImg(x.i) ? x.i : "" }));
-      if (!items.length) items = String(draw.prizes || "").split(/\n+/).map(s => s.trim()).filter(Boolean).map(n => ({ ...splitPrize({ n }), img: "" }));
+      if (!items.length) items = String(d.prizes || "").split(/\n+/).map(s => s.trim()).filter(Boolean).map(n => ({ ...splitPrize({ n }), img: "" }));
       return items;
     }
-    function imageFor(name) {
-      const hit = prizeItems().find(p => normName(p.name) === normName(name));
-      return hit ? hit.img : "";
+    // 从中奖名单的名字找图，顺便记下是不是「名字不完全一样，自动配对」
+    function setPickImageFor(name) {
+      const m = matchPrize(name, prizeItems().filter(p => p.img));
+      pick.image = m ? m.item.img : "";
+      pick.imgNote = m && !m.exact ? `名字不完全一样，自动配对到「${m.item.name}」` : "";
+      renderImgPick();
     }
+    // ---------- 🖼️ 表单里的奖品图（看得到用哪张，找不到可以自己选） ----------
+    let imgGridOpen = false;
+    function imgGridHTML(items, cur, sug) {
+      return `<div class="img-grid">${items.map((p, i) => `<button type="button" class="prize-chip${p.img === cur ? " on" : ""}${sug && p.img === sug && p.img !== cur ? " sug" : ""}" data-setimg="${i}">${thumbHTML(p.img)}<span>${esc(p.name)}</span></button>`).join("")}
+        <button type="button" class="prize-chip${cur ? "" : " on"}" data-setimg="-1"><span class="pthumb">🎁</span><span>不用图片</span></button></div>`;
+    }
+    function renderImgPick() {
+      const box = $("imgPick");
+      const items = prizeItems().filter(p => p.img);
+      const name = $("fPrize").value.trim();
+      if (!name && !pick.image) { box.innerHTML = ""; return; }
+      const btn = items.length ? `<button type="button" class="btn btn-ghost" id="imgToggle">🖼️ ${pick.image ? "换一张" : "从奖品清单选"}</button>` : "";
+      box.innerHTML = `<div class="img-pick">${thumbHTML(pick.image)}
+          <span>${pick.image ? (pick.imgNote ? `⚠️ ${esc(pick.imgNote)}，不对可以换` : "奖品图 ✓")
+            : `<span class="warn">⚠️ 找不到奖品图</span>${items.length ? "（奖品清单的名字和这里不一样），可以自己选一张" : drawId ? "（这一期的奖品清单没有图片）" : "（没有选期数）"}`}</span>${btn}</div>
+        ${imgGridOpen && items.length ? imgGridHTML(items, pick.image) : ""}`;
+    }
+    $("imgPick").addEventListener("click", e => {
+      if (e.target.id === "imgToggle") { imgGridOpen = !imgGridOpen; renderImgPick(); return; }
+      const b = e.target.closest("[data-setimg]");
+      if (!b) return;
+      const i = +b.dataset.setimg, items = prizeItems().filter(p => p.img);
+      pick.image = i >= 0 && items[i] ? items[i].img : "";
+      pick.imgNote = "";
+      imgGridOpen = false;
+      renderImgPick();
+    });
+    // 自己打奖品名称：还没有图就试着找一次
+    $("fPrize").addEventListener("change", () => { if (!pick.image) setPickImageFor($("fPrize").value); else renderImgPick(); });
     function renderPrizes() {
       const items = prizeItems();
       $("prizeChips").innerHTML = items.length ? items.map((p, i) => `
@@ -471,7 +537,7 @@
       const p = prizeItems()[+b.dataset.i];
       document.querySelectorAll(".prize-chip").forEach(x => x.classList.toggle("on", x === b));
       $("fPrize").value = p.name;
-      pick.image = p.img;
+      pick.image = p.img; pick.imgNote = ""; imgGridOpen = false; renderImgPick();
       pick.winnerName = ""; pick.orderNo = ""; $("fOrderNo").value = "";
       $("fMember").focus();
     });
@@ -599,7 +665,7 @@
       const r = ready[+b.dataset.ready];
       if (drawId !== r.drawId) await selectPeriod(r.drawId);   // 换到那一期（带出奖品图）
       $("fPrize").value = splitPrize({ n: r.prize }).name;
-      pick.image = imageFor(r.prize);
+      imgGridOpen = false; setPickImageFor(r.prize);
       pick.winnerName = r.winner; pick.orderNo = r.order; $("fOrderNo").value = r.order;
       $("fMonth").value = r.month;
       document.querySelectorAll(".prize-chip").forEach(x => x.classList.remove("on"));
@@ -619,7 +685,7 @@
       if (!b) return;
       const r = winRows[+b.dataset.row];
       $("fPrize").value = splitPrize({ n: r.prize }).name;
-      pick.image = imageFor(r.prize);
+      imgGridOpen = false; setPickImageFor(r.prize);
       pick.winnerName = r.winner; pick.orderNo = r.order; $("fOrderNo").value = r.order || "";
       document.querySelectorAll(".prize-chip").forEach(x => x.classList.remove("on"));
       if (r.uid) chooseMember(r.uid);
@@ -755,7 +821,8 @@
       ["carrierName", "trackingNo", "trackingUrl"].forEach(f => box.querySelector(`[data-f="${f}"]`).value = "");
       shipPhotos.__add = [];
       drawPhotos(box);
-      pick = { uid: "", image: "", winnerName: "", orderNo: "" };
+      pick = { uid: "", image: "", imgNote: "", winnerName: "", orderNo: "" };
+      imgGridOpen = false; renderImgPick();
       $("fOrderNo").value = "";
       chooseMember("");
       document.querySelectorAll(".prize-chip").forEach(x => x.classList.remove("on"));
@@ -980,6 +1047,50 @@
       }
     }
 
+    // ---------- 🖼️ 已添加的奖品换图片（从那一期的奖品清单选） ----------
+    const drawCache = {};
+    async function drawItemsOf(id) {
+      if (!id) return [];
+      if (id === drawId && draw) return prizeItems(draw);
+      if (!drawCache[id]) drawCache[id] = (await get(ref(rtdb, "homepage/drawData/" + id))).val() || {};
+      return prizeItems(drawCache[id]);
+    }
+    async function openImgBox(item, w) {
+      const old = item.querySelector(".inline-box");
+      if (old) { const same = old.dataset.mode === "img"; old.remove(); if (same) return; }
+      const head = item.querySelector(".item-head");
+      head.insertAdjacentHTML("afterend", `<div class="addr-edit inline-box" data-mode="img"><b>🖼️ 换「${esc(w.prizeName)}」的图片</b><div class="meta">载入奖品清单中…</div></div>`);
+      const box = item.querySelector('.inline-box[data-mode="img"]');
+      let items = [];
+      try { items = (await drawItemsOf(w.drawId)).filter(p => p.img); }
+      catch (err) { box.querySelector(".meta").textContent = "载入失败：" + err.message; return; }
+      if (!box.isConnected) return;
+      const m = matchPrize(w.prizeName, items);
+      box._items = items;
+      box.innerHTML = `<b>🖼️ 换「${esc(w.prizeName)}」的图片</b>
+        <div class="meta" style="margin:4px 0 0">${items.length
+          ? `从 ${esc(w.drawMonth || "这一期")} 的奖品清单选一张，点了就保存（会员那边也会更新）${m && m.item.img !== w.prizeImage ? `；粉色框是名字最接近的「${esc(m.item.name)}」` : ""}`
+          : w.drawId ? "这一期的奖品清单没有图片，先到首页编辑器上传奖品缩略图" : "这笔没有抽奖期数，没有奖品清单可以选"}</div>
+        ${items.length ? imgGridHTML(items, w.prizeImage || "", m ? m.item.img : "") : ""}
+        <div class="actions" style="margin-top:8px"><button class="btn btn-ghost" data-act="closeBox">关闭</button></div>`;
+    }
+    async function saveImg(w, item, i) {
+      const box = item.querySelector('.inline-box[data-mode="img"]');
+      const items = (box && box._items) || [];
+      const img = i >= 0 && items[i] ? items[i].img : "";
+      if (img === (w.prizeImage || "")) { box.remove(); return; }
+      if (img.length > MAX_IMG) { alert("这张图太大，存不进去"); return; }
+      box.querySelectorAll("button").forEach(b => b.disabled = true);
+      try {
+        await updateDoc(doc(db, "prizeWins", w.id), { prizeImage: img });
+        logAdmin("prize", `换奖品图片：${w.prizeName}（${redeemCode(w.id)}）${img ? "→「" + items[i].name + "」" : "→ 不用图片"}`, "prizes.html");
+        await loadWins();
+      } catch (err) {
+        alert("保存失败：" + err.message);
+        box.querySelectorAll("button").forEach(b => b.disabled = false);
+      }
+    }
+
     // ---------- ✏️ 行内小框：修改留言 / 改配送方式（连留言一起）/ 取消原因 ----------
     function noteEditHTML(w, mode) {
       const cur = noteFromDoc(w.note, w.noteI18n);
@@ -1087,7 +1198,7 @@
           <div class="item" data-id="${esc(w.id)}">
             <div class="item-head">
               <div class="item-row" style="flex:1;min-width:0">
-                ${thumbHTML(w.prizeImage)}
+                ${w.status === "cancelled" ? thumbHTML(w.prizeImage) : `<button type="button" class="pimg-btn" data-act="pickImg" title="换图片">${thumbHTML(w.prizeImage)}<span class="pen">🖼️</span></button>`}
                 <div style="min-width:0">
                   <div class="item-title">${esc(w.prizeName)} <span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span>
                     <span class="tag tag-blue">${DLV[w.delivery] || ""}</span></div>
@@ -1129,10 +1240,17 @@
         catch { prompt("请手动复制：", copy.dataset.copy); }
         return;
       }
+      const si = e.target.closest('.inline-box[data-mode="img"] [data-setimg]');
+      if (si) {
+        const it = si.closest(".item"), wi = it && wins.find(x => x.id === it.dataset.id);
+        if (wi) await saveImg(wi, it, +si.dataset.setimg);
+        return;
+      }
       const act = e.target.dataset.act;
       const item = e.target.closest(".item");
       if (!act || !item) return;
       const w = wins.find(x => x.id === item.dataset.id);
+      if (act === "pickImg") { await openImgBox(item, w); return; }
       if (!w) return;
       if (act === "editShip") {   // 已发货 → 显示表单修改（状态不变）
         shipPhotos[w.id] = ((w.shipping || {}).photos || []).slice();
