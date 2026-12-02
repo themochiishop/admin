@@ -494,7 +494,7 @@ export const NAV_GROUPS = [
     ["prizes", "prizes.html", "🏆", "中奖奖品", "prizeBadge"],
     ["gifts", "gifts.html", "🎁", "指定小礼物"],
     ["feedReview", "feed.html#pending", "⏳", "Feed 审核", "feedBadge"],
-    ["pack", "pack.html", "🧺", "打包管理"],
+    ["pack", "pack.html", "📦", "打包管理"],
   ] },
   { label: "会员", items: [
     ["members", "members.html", "👥", "会员列表"],

@@ -1,4 +1,4 @@
-// 🧺 打包管理「⚠️ 需要处理」（2026-11-13）
+// 📦 打包管理「⚠️ 需要处理」（2026-11-13）
 // 打包管理页（member-system/pack.html）和总览（member-system/index.html）共用同一套算法，数字才会一样
 // 资料 = pkAdmin batch 回传的 { parcels, pending, shift } + 时间段 range
 import { esc } from "./admin-common.js";
@@ -21,12 +21,32 @@ export function liveRange(now = new Date(), back = 0) {
   return { from: a.getTime() - back * DAY, to: b.getTime() - back * DAY };
 }
 
+// 这一场的打包状态（2026-12-02）：收工了 / 直播还在进行 / 还没开工 / 打包中 / 打包停了 / 全部打好了（没按收工）
+// - 还没开工 = 一包都还没打（灰色，不算需要处理）
+// - 打包中 = 有人「▶ 开工」中，或最后一包是 1 小时内打的
+// - 打包停了 = 打了一部分，最后一包超过 1 小时，也没人按「🏁 收工」（黄色，算需要处理）
+// sessions（开工记录）只有打包管理页有；总览没有就只看最后一包的时间
+export const STALL_MS = 3600000;
+export function packState({ parcels = [], shift = null, range = null, sessions = [] }, now = Date.now()) {
+  const total = parcels.length, done = parcels.filter(p => p.done).length;
+  const last = parcels.reduce((m, p) => Math.max(m, (p.done && p.packed && p.packed.at) || 0), 0);
+  const run = (sessions || []).find(x => x.active);
+  const base = { total, done, last, run };
+  if (shift) return { ...base, kind: "finished" };
+  if (!total) return { ...base, kind: "empty" };
+  if (range && range.to >= now) return { ...base, kind: "live" };
+  if (done === total) return { ...base, kind: "allDone" };
+  if (run || (last && now - last < STALL_MS)) return { ...base, kind: "running" };
+  if (!done) return { ...base, kind: "waiting" };
+  return { ...base, kind: "stalled" };
+}
+
 // 每一项：{ type, hi（黄色 = 要处理）, icon, html, no?, act? }
 export const ISSUE_LABEL = {
   nmMissing: "迎新礼没放入", nmLinked: "迎新礼还没寄出", undone: "撤销后还没重新打包",
-  shiftLeft: "收工时没打包", noFinish: "这一场还没收工", warn: "要先处理才能放", skipped: "有东西没放",
+  shiftLeft: "收工时没打包", noFinish: "打包停了、没收工", noStart: "还没开工打包", warn: "要先处理才能放", skipped: "有东西没放",
 };
-export function packIssues({ parcels = [], pending = [], shift = null, range = null }, now = Date.now()) {
+export function packIssues({ parcels = [], pending = [], shift = null, range = null, sessions = [] }, now = Date.now()) {
   const out = [];
   const seen = new Set();
   pending.forEach(g => g.items.forEach(i => {
@@ -43,7 +63,14 @@ export function packIssues({ parcels = [], pending = [], shift = null, range = n
     html: `<b>撤销后还没重新打包</b>：${noHtml(p.orderNo)} ${esc(whoOf(p))} · ${esc(nameOf(p.undone.by, p.undone.byName))} ${fmtT(p.undone.at)} 撤销` }));
   if (shift) shift.remaining.forEach(x => { const p = parcels.find(y => y.orderNo === x.orderNo); if (p && !p.done) out.push({ type: "shiftLeft", hi: true, icon: "🏁", no: x.orderNo,
     html: `<b>收工时没打包</b>：${noHtml(x.orderNo)} ${esc(x.username || "")} · 原因：${esc(x.reason)}` }); });
-  else if (range && parcels.length && range.to < now && parcels.some(p => !p.done)) out.push({ type: "noFinish", hi: true, icon: "🏁", html: `<b>这一场还没收工</b>：还有 ${parcels.filter(p => !p.done).length} 包没打包，也没有人按「🏁 收工」` });
+  else {
+    const st = packState({ parcels, shift, range, sessions }, now);
+    // 打包停了：黄色（算需要处理）；还没开工：白色提醒（不算）
+    if (st.kind === "stalled") out.push({ type: "noFinish", hi: true, icon: "🏁",
+      html: `<b>打包停了</b>：已打包 ${st.done}/${st.total}，最后一包是 ${fmtT(st.last)}，超过 1 小时没再打，也没有人按「🏁 收工」` });
+    else if (st.kind === "waiting") out.push({ type: "noStart", hi: false, icon: "🕗",
+      html: `<b>还没开工打包</b>：这一场有 ${st.total} 包，还没有人开始打包` });
+  }
   parcels.filter(p => !p.done && warnsOf(p).length).forEach(p => warnsOf(p).filter(i => !i.issueOrder).forEach(i => out.push({ type: "warn", hi: false, icon: i.icon, no: p.orderNo,
     html: `<b>要先处理才能放</b>：${noHtml(p.orderNo)} ${esc(whoOf(p))} · ${esc(i.title)}：${esc(i.warn || i.sub || "")}` })));
   parcels.filter(p => p.done && p.packed && p.packed.skipped && p.packed.skipped.some(x => x.kind !== "nm")).forEach(p => out.push({ type: "skipped", hi: false, icon: "❌", no: p.orderNo,
