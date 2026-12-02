@@ -351,7 +351,7 @@
     <div class="nav-links">
       <!-- 2026-12-02：网站 + 网站后台（新分页）；原本的「返回主页 ➔」拿掉 -->
       <a class="hd-btn" href="https://www.themochiishop.com" target="_blank" rel="noopener" title="打开网站（新分页）">🛍️<span class="tx"> The Mochii Shop</span></a>
-      <a class="hd-btn" href="https://www.themochiishop.com/home-editor/" target="_blank" rel="noopener" title="网站后台编辑（新分页）">✏️<span class="tx"> 网站后台编辑</span></a>
+      <a class="hd-btn" id="editLink" hidden href="https://www.themochiishop.com/home-editor/" target="_blank" rel="noopener" title="网站后台编辑（新分页）">✏️<span class="tx"> 网站后台编辑</span></a>
       <button id="themeBtn" class="hd-btn icon" title="切换白色 / 暗黑模式" aria-label="切换白色 / 暗黑模式">🌙</button>
       <a id="staffLink" class="hd-btn" href="staff.html" title="管理员与权限" hidden>👥<span class="tx"> 管理员</span></a>
       <div class="user-chip-wrap" style="position:relative" id="userWrap" hidden>
@@ -861,6 +861,7 @@
     function renderUser(user, a) {
       $("userWrap").hidden = false;
       $("staffLink").hidden = !a.owner;
+      $("editLink").hidden = !a.owner;   // ✏️ 网站后台编辑：只给店主（2026-12-02）
       $("userEm").textContent = user.email || "";
       $("userAv").outerHTML = user.photoURL
         ? `<img id="userAv" src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">`
