@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>🧺 打包 - Mochiishop</title>
+  <title>📦 打包 - Mochiishop</title>
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/jpeg" href="../logo.png">
   <link rel="stylesheet" href="../member-system/css/admin.css">
@@ -65,13 +65,13 @@
     .res.err { border-color: #dc2626; } .res.err .res-head { background: #dc2626; }
     .res-head .big { font-size: 1.45rem; font-weight: 900; line-height: 1.15; white-space: nowrap; flex-shrink: 0; }
     .res-head .no { font-family: ui-monospace, Menlo, monospace; font-size: .82rem; opacity: .92; word-break: break-all; }
-    .res-head .no .t4 { font-size: 1.3em; font-weight: 900; letter-spacing: .04em; opacity: 1; }
-    .note .t4 { font-size: 1.15em; font-weight: 900; }
+    .res-head .no .t4 { font-size: 1.08em; font-weight: 900; letter-spacing: .04em; opacity: 1; }   /* 后四位：粗体，只比前面大一点（2026-12-02）*/
+    .note .t4 { font-size: 1.05em; font-weight: 900; }
     .it.lock .ck { background: #16a34a; border-color: #16a34a; color: #fff; }
     .it .cant { margin-left: 8px; border: 1.5px solid var(--amber-tx); color: var(--amber-tx); background: transparent; border-radius: 10px; padding: 8px 10px; font-weight: 800; font-size: .85rem; cursor: pointer; white-space: nowrap; }
     .it.skip { opacity: .75; } .it.skip .nm small { color: var(--amber-tx); }
     .finrow { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; font-size: .88rem; }
-    .finrow .no { font-family: ui-monospace, Menlo, monospace; min-width: 120px; flex: 1 1 auto; overflow-wrap: anywhere; } .finrow .no b { font-size: 1.15em; }
+    .finrow .no { font-family: ui-monospace, Menlo, monospace; min-width: 120px; flex: 1 1 auto; overflow-wrap: anywhere; } .finrow .no b { font-size: 1.05em; }
     .finrow select { width: auto !important; flex: 0 0 auto; max-width: 52%; margin: 0; }
     .finrow select, .modal2 select, .modal2 textarea { padding: 8px; border: 1.5px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); font-size: .88rem; }
     .modal2 textarea { width: 100%; margin-top: 8px; min-height: 56px; box-sizing: border-box; }
@@ -136,7 +136,8 @@
     .hist { margin-top: 14px; }
     .hist h3 { font-size: .78rem; color: var(--muted); font-weight: 600; margin: 0 2px 6px; }
     .hrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); margin-bottom: 5px; font-size: .84rem; cursor: pointer; }
-    .hrow .no { font-family: ui-monospace, Menlo, monospace; font-size: .76rem; color: var(--text2); }
+    .hrow .no { font-family: ui-monospace, Menlo, monospace; font-size: .76rem; color: var(--text2); white-space: nowrap; }
+    .hrow .no .t4, .row .no .t4 { font-weight: 900; color: var(--ink); font-size: 1.05em; }
     .hrow .who { flex: 1; min-width: 0; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hrow .st { font-weight: 700; font-size: .78rem; white-space: nowrap; }
 
@@ -213,6 +214,13 @@
     body.wide #tabScan { flex: 0 0 460px; border-right: 1px solid var(--line); }
     body.wide #tabPrep { flex: 0 0 300px; border-left: 1px solid var(--line); }
 
+    /* 🎭 打包中（扫到一包、在扫描分页）：标题栏、统计、「刚刚扫过」盖半透明蒙版，只看这一包（2026-12-02）
+       包裹卡片、下一步提示、保存按钮、扫描框、底部分页都不变；横放（.wide）不用 */
+    body.focus:not(.wide) > .bar, body.focus:not(.wide) > .stats, body.focus:not(.wide) #hist { position: relative; }
+    body.focus:not(.wide) > .bar::after, body.focus:not(.wide) > .stats::after, body.focus:not(.wide) #hist::after {
+      content: ""; position: absolute; inset: 0; background: rgba(15, 23, 42, .6); pointer-events: none; z-index: 5; border-radius: inherit; }
+    body.focus:not(.wide) #hist { min-height: 40px; }
+
     /* 弹窗：时间段 */
     .modal2 { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
     .modal2 .box { background: var(--card); width: 100%; max-width: 480px; border-radius: 18px 18px 0 0; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
@@ -259,7 +267,7 @@
 </head>
 <body>
   <div class="bar">
-    <h1 data-t="title">🧺 打包</h1>
+    <h1 data-t="title">📦 打包</h1>
     <button id="rangeBtn" class="range" data-tt="rangeTitle">📅 …</button>
     <div class="sp">
       <button id="setBtn" class="ico" data-tt="setH">⚙️<span class="dot" id="wakeDot" hidden></span></button>
@@ -398,7 +406,7 @@
     // ---------- 🌐 中文 / English（记在这台设备）----------
     const T = {
       zh: {
-        title: "🧺 打包", back: "回到控制台", rangeTitle: "今天要寄出的包裹：哪个时间段下的单", reload: "重新读取",
+        title: "📦 打包", back: "回到控制台", rangeTitle: "今天要寄出的包裹：哪个时间段下的单", reload: "重新读取",
         qPh: "扫描订单号 / 追踪号", kbTitle: "⌨️ 键盘：🔒 锁定时点输入框不会跳出键盘（PDA 扫描枪用）；按一下 🔓 解锁才会跳出", cam: "📷 扫描", loading: "读取中…", close: "关闭",
         tabScan: "扫描", tabList: "清单", tabPrep: "准备", fdToday: "📦 今天要寄", fdAll: "🗂️ 全部待寄",
         rangeH: "📅 今天要寄出的包裹", rangeSub: "选哪个时间段下的单。扫描不受影响：扫到任何一张单都会显示那位会员所有待寄的东西。",
@@ -459,7 +467,7 @@
         claimMemWarn: "会员得奖：先到会员系统「🏆 中奖奖品」添加 / 发奖，才会出现在这里", claimMemTag: "⚠️ 先到中奖奖品发奖",
       },
       en: {
-        title: "🧺 Packing", back: "Back to console", rangeTitle: "Today's parcels: orders placed in which time range", reload: "Reload",
+        title: "📦 Packing", back: "Back to console", rangeTitle: "Today's parcels: orders placed in which time range", reload: "Reload",
         qPh: "Scan order no. / tracking no.", kbTitle: "⌨️ Keyboard: 🔒 locked = tapping the box won't open the keyboard (PDA scanner); tap to 🔓 unlock", cam: "📷 Scan", loading: "Loading…", close: "Close",
         tabScan: "Scan", tabList: "List", tabPrep: "Prepare", fdToday: "📦 Ship today", fdAll: "🗂️ All pending",
         rangeH: "📅 Today's parcels", rangeSub: "Orders placed in which time range. Scanning isn't affected: any order you scan shows everything that member is still owed.",
@@ -522,7 +530,7 @@
     };
     // 后端错误讯息（中文）→ English
     const ERR_EN = {
-      "请先登入": "Please sign in", "没有权限": "No permission", "没有「🧺 打包清单」权限": "No 🧺 Packing permission", "订单号不正确": "Invalid order no.",
+      "请先登入": "Please sign in", "没有权限": "No permission", "没有「🧺 打包清单」权限": "No 📦 Packing permission", "没有「📦 打包清单」权限": "No 📦 Packing permission", "订单号不正确": "Invalid order no.",
       "时间段不正确（最长 62 天）": "Invalid time range (62 days max)", "请输入单号或买家名": "Enter an order no. or buyer name", "没有订单": "No orders",
       "运输公司不正确": "Invalid courier", "运输公司名称太长": "Courier name too long", "运单号不正确": "Invalid tracking no.", "查询链接要以 https:// 开头": "Tracking link must start with https://",
       "照片格式不正确": "Invalid photo format", "照片太大": "Photo too large", "缺少事务 ID": "Missing transaction ID", "资料不正确": "Invalid data", "系统错误": "System error",
@@ -816,7 +824,7 @@
           : r.st === "other" ? `<i>${esc(t("inOther"))}</i>` : r.st === "done" ? p.items.filter(i => i.sent).map(i => chip(i)).join("") : w.map(i => chip(i, true)).join("");
         const st = r.st === "todo" ? t("stTodo", r.c.length) : r.st === "done" ? t("stDone") : r.st === "warn" ? "⚠️" : t("stNone");
         return `<div class="row ${r.st === "done" ? "done" : r.st === "none" || r.st === "other" ? "none" : ""} ${sel && sel.p.orderNo === p.orderNo ? "sel" : ""}" data-no="${esc(p.orderNo)}">
-          <div class="l"><div class="no">${esc(p.orderNo)}</div><div class="who">${esc(p.username || "-")}${p.uid ? " 🎫" : ""}</div>${what ? `<div class="what">${what}</div>` : ""}</div>
+          <div class="l"><div class="no">${noHtml(p.orderNo)}</div><div class="who">${esc(p.username || "-")}${p.uid ? " 🎫" : ""}</div>${what ? `<div class="what">${what}</div>` : ""}</div>
           <span class="st">${esc(st)}</span></div>`;
       }).join("");
       // 准备
@@ -1016,6 +1024,8 @@
     }
     // 下方大按钮：这一包还没打包（有没有东西要放都一样），而且正在看扫描页（或电脑并排）才出现
     function paintAct() {
+      // 🎭 正在打包一包（不是查看已打包的）、而且在扫描分页 → 其他区域盖蒙版；保存后变「查看」，蒙版自动拿掉
+      document.body.classList.toggle("focus", !!sel && mode() !== "view" && curTab === "tabScan");
       const a = $("act");
       const show = sel && mode() !== "view" && (curTab === "tabScan" || document.body.classList.contains("wide"));
       if (!show) { a.hidden = true; a.innerHTML = ""; return; }
@@ -1037,7 +1047,7 @@
         if (!p) return "";
         const c = canLeft(p).length, s = p.items.filter(i => i.sent).length;
         const st = c ? `<span class="st" style="color:#db2777">${esc(t("hLeft", c))}</span>` : s || p.done ? `<span class="st" style="color:var(--green-tx)">${esc(t("stDone"))}</span>` : `<span class="st" style="color:var(--muted)">${esc(t("stNone"))}</span>`;
-        return `<div class="hrow" data-no="${esc(p.orderNo)}"><span class="no">…${esc(p.orderNo.slice(-6))}</span><span class="who">${esc(p.username || "")}</span>${st}</div>`;
+        return `<div class="hrow" data-no="${esc(p.orderNo)}"><span class="no">…${esc(p.orderNo.slice(-6, -4))}<b class="t4">${esc(p.orderNo.slice(-4))}</b></span><span class="who">${esc(p.username || "")}</span>${st}</div>`;
       }).join("");
     }
 
@@ -1097,7 +1107,7 @@
     function listPick(m, title) {
       beep("ok"); sel = null; paintAct(); paintHint();
       $("result").innerHTML = `<div class="note">${esc(title)}</div>` +
-        m.map(p => `<div class="row" data-no="${esc(p.orderNo)}" style="margin-top:6px"><div class="l"><div class="no">${esc(p.orderNo)}</div><div class="who">${esc(p.username)}</div></div>
+        m.map(p => `<div class="row" data-no="${esc(p.orderNo)}" style="margin-top:6px"><div class="l"><div class="no">${noHtml(p.orderNo)}</div><div class="who">${esc(p.username)}</div></div>
           <span class="st">${canLeft(p).length ? esc(t("stTodo", canLeft(p).length)) : "—"}</span></div>`).join("");
     }
 
