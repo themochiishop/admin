@@ -588,6 +588,78 @@
     return { stage, name: win.name, newRoundIndex: newIdx };
   }
 
+  // ---------- ↩️ 撤销上一个 POLL ----------
+  //   揭晓结算前把「会被改到的部分」存进 st.undoPoll；只要还没抽下一组、名单也没被手动改过，就能退回投票前。
+  //   退回后同一组名单用新的 POLL 号重新投票（新 POLL 号让大屏当成新的一组：重新倒数、重新跑马灯）。
+  function clone(x) { return x == null ? null : JSON.parse(JSON.stringify(x)); }
+  // 名单指纹：任何名单变动（手动晋级、✕ 撤回、推进轮次…）都会让指纹改变 → 不能再撤销
+  function rosterFingerprint(st) {
+    let h = 5381;
+    const add = s => { for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; };
+    (st.rounds || []).forEach((r, ri) => {
+      add('#' + ri);
+      cands(r).forEach(c => add(`${c.id}:${c.status || ''}:${c.rankKey || ''};`));
+    });
+    return String(h);
+  }
+  function makeUndoSnap(st) {
+    const ri = st.drawRoundIndex || 0;
+    return {
+      poll: st.currentPollNumber || 0, ri, roundsLen: (st.rounds || []).length,
+      round: clone(st.rounds[ri]),
+      passHistory: clone(st.passHistory || []),
+      latestEvent: clone(st.latestEvent || null), latestRoundEvent: clone(st.latestRoundEvent || null),
+      ids: (st.activeGroupIds || []).map(String),
+      members: (st.activeGroupMembers || []).map(m => { const o = { id: String(m.id), name: m.name || '', orderNo: m.orderNo || '' }; if (m.g != null) o.g = m.g; return o; }),
+      groups: parseInt(st.pollGroupCount, 10) || 0,
+      trigger: st.triggerNumber || null,
+    };
+  }
+  function finishUndoSnap(st, snap, res) {
+    if (!res) return res;
+    snap.winners = res.names || (res.name ? [res.name] : []);
+    snap.fp = rosterFingerprint(st);
+    st.undoPoll = snap;
+    return res;
+  }
+  // 现在能不能撤销；不能时返回原因
+  function undoPollBlockReason(st) {
+    const u = st.undoPoll;
+    if (!u || !u.poll) return '没有可以撤销的 POLL';
+    if ((st.activeGroupIds || []).length) return '已经抽了下一组，不能再撤销上一个 POLL';
+    if ((st.pollCount || 0) !== u.poll) return '已经抽了下一组，不能再撤销上一个 POLL';
+    if (rosterFingerprint(st) !== u.fp) return '结算后名单有改动（手动晋级 / 撤回 / 推进等），不能再撤销';
+    return '';
+  }
+  function canUndoPoll(st) { return !undoPollBlockReason(st); }
+  // 撤销：退回投票前，同一组名单用新 POLL 号重新投票；返回 { oldPoll, newPoll } 或 null
+  function undoLastPoll(st, by) {
+    if (!canUndoPoll(st)) return null;
+    const u = st.undoPoll;
+    st.rounds = st.rounds.slice(0, u.roundsLen);
+    st.rounds[u.ri] = clone(u.round);
+    st.passHistory = clone(u.passHistory) || [];
+    if (u.latestEvent) st.latestEvent = clone(u.latestEvent); else delete st.latestEvent;
+    if (u.latestRoundEvent) st.latestRoundEvent = clone(u.latestRoundEvent); else delete st.latestRoundEvent;
+    resetPoll(st);
+    st.pollCount = (st.pollCount || 0) + 1;
+    st.currentPollNumber = st.pollCount;
+    st.drawRoundIndex = u.ri;
+    st.activeGroupIds = u.ids.slice();
+    st.activeGroupMembers = u.members.map(m => Object.assign({}, m, { displayNumber: null }));
+    st.pollGroupCount = u.groups > 1 ? u.groups : 0;
+    st.groupGeneratedAt = Date.now();
+    const r = st.rounds[u.ri];
+    logDraw(st, {
+      type: 'undo', round: u.ri + 1, stage: STAGE_TEXT[getRoundStage(st, u.ri)], poll: u.poll, trigger: u.trigger,
+      members: u.members.map(m => ({ name: m.name, orderNo: m.orderNo })),
+      winner: { name: (u.winners || []).join(' / '), orderNo: '' },
+      result: `↩️ 撤销 POLL #${u.poll} → 同一组以 POLL #${st.pollCount} 重新投票`, by: by || 'admin'
+    });
+    st.undoPoll = null;
+    return { oldPoll: u.poll, newPoll: st.pollCount, roundIndex: u.ri, roundName: r ? r.roundName : '' };
+  }
+
   // ---------- 并发安全 ----------
   // 每次写入整份数据都把版本号 +1；后台写入前比对版本号，避免用旧数据覆盖前台刚揭晓的结果
   function bumpRev(st) { st.rev = (st.rev || 0) + 1; return st; }
@@ -758,12 +830,13 @@
   // 揭晓结算（跑马灯播完后）
   function settleReveal(st, by) {
     if (st.pkStage !== 'revealing') return null;
-    if (groupCountOf(st) > 1) return settleMulti(st, by);
+    const snap = makeUndoSnap(st);                 // ↩️ 先存起来，之后可以撤销这个 POLL
+    if (groupCountOf(st) > 1) return finishUndoSnap(st, snap, settleMulti(st, by));
     const m = (st.activeGroupMembers || []).find(x => x.displayNumber === st.triggerNumber);
     if (!m) return null;
     const ri = st.drawRoundIndex || 0;
     const pollLabel = `POLL #${st.currentPollNumber || 1} (#${st.triggerNumber})`;
-    return applyWinner(st, ri, m.id, pollLabel, st.activeGroupIds || [], by);
+    return finishUndoSnap(st, snap, applyWinner(st, ri, m.id, pollLabel, st.activeGroupIds || [], by));
   }
   // 多组结算：逐组走 applyWinner（每组一条开奖记录，标签 POLL #12A (#3)）
   function settleMulti(st, by) {
@@ -834,6 +907,7 @@
   global.DrawLogic = {
     MARQUEE_STEPS, MARQUEE_MS, REVEAL_SETTLE_MS, marqueeDelays, marqueeSequence, beginReveal, settleReveal, progressInfo,
     GROUP_LETTERS, multiGroupMax, groupCountOf, groupsOf, groupSizeOf, isMultiFeasible, suggestedGroupCount, multiStageOK,
+    rosterFingerprint, undoPollBlockReason, canUndoPoll, undoLastPoll,
     bumpRev, pollSignature, PRESENCE_PATH, pathsFor, fakeBuyerCSV, PRESENCE_BEAT_MS, presenceActive, platformOf, animationLockMs, lockRemainingMs,
     PODIUM_THIRD_LABEL, PODIUM_FINAL_LABEL, MAX_GROUP, randomInt, shuffle,
     modeOn, isMode2, consolationN, targetOf, countConsolation, consolationDone,

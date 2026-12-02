@@ -13,8 +13,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="logic.js?v=15"></script>
-  <script src="i18n.js?v=11"></script>
+  <script src="logic.js?v=16"></script>
+  <script src="i18n.js?v=12"></script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -120,6 +120,60 @@
     #liveStepBar .sb-link:hover { color: #e2e8f0; }
     @keyframes sbFlash { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 50% { box-shadow: inset 0 0 0 4px var(--sb-color); } }
     #liveStepBar.sb-flash { animation: sbFlash .5s ease-in-out 3; }
+    /* 🎲 POLL 操作窗口（电脑版）*/
+    #pollModal { position: fixed; inset: 0; z-index: 70; background: rgba(2,6,23,.72); backdrop-filter: blur(2px); display: flex; align-items: flex-start; justify-content: center; padding-top: 28px; }
+    #pollModal .pm-box { width: 1040px; max-width: 94vw; max-height: calc(100vh - 48px); overflow-y: auto; background: #0f172a; border: 2px solid var(--pm-color, #f59e0b); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.6); padding: 16px 20px 18px; }
+    #pollModal .pm-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    #pollModal .pm-poll { font-size: 20px; font-weight: 900; color: #fbbf24; }
+    #pollModal .pm-chip { font-size: 12px; font-weight: 900; background: #0ea5e9; color: #0f172a; padding: 2px 10px; border-radius: 6px; }
+    #pollModal .pm-stage { font-size: 12px; color: #94a3b8; }
+    #pollModal .pm-close { margin-left: auto; font-size: 13px; color: #cbd5e1; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 4px 12px; }
+    #pollModal .pm-close:hover { background: #334155; }
+    #pollModal .pm-steps { display: flex; gap: 6px; margin-bottom: 14px; }
+    #pollModal .pm-step { flex: 1; text-align: center; padding: 6px 4px; border-radius: 6px; font-size: 13px; font-weight: 700; background: #1e293b; color: #64748b; }
+    #pollModal .pm-step.done { background: #064e3b; color: #6ee7b7; }
+    #pollModal .pm-step.now { background: var(--pm-color); color: #0f172a; box-shadow: 0 0 12px var(--pm-glow); }
+    #pollModal .pm-sep { color: #475569; align-self: center; }
+    #pollModal .pm-main { display: flex; align-items: center; gap: 18px; border: 2px solid var(--pm-color); background: var(--pm-bg); border-radius: 12px; padding: 14px 18px; }
+    #pollModal .pm-icon { font-size: 36px; }
+    #pollModal .pm-kicker { font-weight: 900; font-size: 13px; letter-spacing: 1px; color: var(--pm-color); }
+    #pollModal .pm-title { color: #fff; font-size: 24px; font-weight: 900; line-height: 1.3; }
+    #pollModal .pm-title em { font-style: normal; color: #fbbf24; }
+    #pollModal .pm-note { color: #cbd5e1; font-size: 12px; margin-top: 4px; }
+    #pollModal .pm-warn { color: #fca5a5; font-size: 12px; margin-top: 6px; }
+    #pollModal .pm-opt { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 8px; background: #fde68a; color: #78350f; font-weight: 900; font-size: 22px; margin: 6px 6px 0 0; }
+    #pollModal .pm-btn { padding: 13px 26px; border-radius: 10px; font-size: 19px; font-weight: 900; background: var(--pm-color); color: #0f172a; border: 0; box-shadow: 0 0 18px var(--pm-glow); white-space: nowrap; }
+    #pollModal .pm-btn:hover { filter: brightness(1.1); }
+    #pollModal .pm-btn:active { transform: scale(.97); }
+    #pollModal .pm-btn2 { padding: 8px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; background: #334155; color: #e2e8f0; border: 0; }
+    #pollModal .pm-num { width: 64px; height: 64px; padding: 0; font-size: 24px; }
+    #pollModal .pm-link { display: block; margin: 5px auto 0; font-size: 11px; color: #94a3b8; text-decoration: underline; background: none; border: 0; }
+    #pollModal .pm-link:hover { color: #e2e8f0; }
+    #pollModal .pm-undo, .sb-undo { margin-top: 8px; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; background: #2a0a12; color: #fda4af; border: 1.5px solid #e11d48; }
+    #pollModal .pm-undo:hover, .sb-undo:hover { background: #4c0519; }
+    .sb-undo { display: block; margin: 6px auto 0; }
+    #pollModal .pm-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; margin-top: 18px; }
+    #pollModal .pm-groups.one { grid-template-columns: minmax(0, 1fr); }
+    #pollModal .pm-group { border: 1.5px solid rgba(56,189,248,.45); border-radius: 10px; padding: 16px 10px 8px; position: relative; background: #0b1220; }
+    #pollModal .pm-glabel { position: absolute; top: -11px; left: 10px; background: #38bdf8; color: #0f172a; font-weight: 900; font-size: 12px; padding: 1px 10px; border-radius: 6px; }
+    #pollModal .pm-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-top: 5px; border-radius: 6px; background: #1e293b; }
+    #pollModal .pm-row.hit { background: #064e3b; border: 1px solid #10b981; }
+    #pollModal .pm-row.miss { opacity: .55; }
+    #pollModal .pm-no { font-family: monospace; font-weight: 900; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: #78350f; color: #fde68a; }
+    #pollModal .pm-row.hit .pm-no { background: #10b981; color: #0f172a; }
+    #pollModal .pm-name { font-weight: 700; color: #fde68a; font-size: 14px; }
+    #pollModal .pm-row.hit .pm-name { color: #6ee7b7; }
+    #pollModal .pm-order { margin-left: auto; font-family: monospace; font-size: 10px; color: #94a3b8; }
+    #pollModal .pm-tag { font-size: 11px; font-weight: 900; color: #6ee7b7; }
+    #pollPill { position: fixed; right: 24px; bottom: 24px; z-index: 65; padding: 14px 22px; border-radius: 999px; background: #f59e0b; color: #0f172a; font-weight: 900; font-size: 16px; border: 0; box-shadow: 0 0 0 4px rgba(245,158,11,.25), 0 10px 30px rgba(0,0,0,.5); }
+    #pollPill:hover { filter: brightness(1.08); }
+    #pollPill .pm-time { font-family: monospace; margin-left: 6px; background: #0f172a; color: #fbbf24; padding: 2px 8px; border-radius: 999px; }
+    #undoConfirm { position: fixed; inset: 0; z-index: 90; background: rgba(2,6,23,.75); display: flex; align-items: center; justify-content: center; }
+    #undoConfirm .uc-box { width: 560px; max-width: 92vw; background: #0f172a; border: 2px solid #e11d48; border-radius: 16px; padding: 20px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+    #pollModal.hidden, #pollPill.hidden, #undoConfirm.hidden { display: none !important; }   /* 隐藏时一定不挡住页面 */
+    /* 只在电脑上用弹窗；手机继续用顶部步骤条 */
+    @media (max-width: 1023px) { #pollModal, #pollPill { display: none !important; } }
+
     /* 📱 手机：文字在上、按钮在下（占满整行），不再把文字挤成一列 */
     @media (max-width: 767px) {
       #liveStepBar { padding: 8px 12px 10px; }
@@ -804,7 +858,9 @@
         if (why) return { step: 0, icon: '⏸', meta, title: '暂时不能抽组', detail: escapeHtml(why) };
         const size = DrawLogic.plannedGroupSize(state, currentRoundIndex);
         const k = size > 1 && DrawLogic.multiStageOK(state, currentRoundIndex) ? DrawLogic.suggestedGroupCount(state, currentRoundIndex, size) : 1;
-        return { step: 0, icon: '🎲', meta, title: '抽下一组', detail: `系统建议 <b>${k > 1 ? `${k} 组 × ${size} 人` : `每组 ${size} 人`}</b> · 抽好后去 Shopee 开投票`, btn: sbFindPickLabel(), act: 'pickRandomGroup()' };
+        const undoInfo = DrawLogic.canUndoPoll(state) ? pmLastResultText() : '';
+        return { step: 0, icon: '🎲', meta, title: '抽下一组', detail: `系统建议 <b>${k > 1 ? `${k} 组 × ${size} 人` : `每组 ${size} 人`}</b> · 抽好后去 Shopee 开投票${undoInfo ? `<div style="margin-top:3px;font-size:12px;color:#94a3b8">上一个：${undoInfo}</div>` : ''}`, btn: sbFindPickLabel(), act: 'pickRandomGroup()',
+          extra: undoInfo ? `<button class="sb-undo" onclick="askUndoPoll()">↩️ 撤销 POLL #${state.undoPoll.poll}（同一组重新投票）</button>` : '' };
       }
 
       const n = DrawLogic.groupSizeOf(state) || (state.activeGroupIds || []).length;
@@ -826,8 +882,8 @@
         return { step: 3, icon: '🎯', meta, title: '输入 Shopee 最高票的号码', detail: `点右边的号码（也可以点下面 POLL 区的 #1 ~ #${n}）${lockNote}`, html: nums, extra: `<button class="sb-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>` };
       }
       if (f.openedAt) return { step: 2, icon: '⏳', meta, title: `观众投票中… <span id="sbTimer" style="font-family:monospace;color:#7dd3fc"></span>`, detail: `在 Shopee 结束投票后，回来按右边${lockNote}`, btn: '⏹ 投票已结束', act: 'sbVoteClosed()' };
-      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `选项填 <b>${opts}</b>${groupsN > 1 ? ` · ${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''} · 开好后回来按右边${lockNote}`,
-        btn: '✅ 投票已开好', act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
+      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `${groupsN > 1 ? `<b>每组 ${n} 人</b>（${groupsN} 组共 ${n * groupsN} 人）· ` : ''}选项填 <b>${opts}</b>${groupsN > 1 ? ` · ${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''} · 开好后回来按右边${lockNote}`,
+        btn: `✅ 已开好 ${n} 个选项`, act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
     }
 
     function renderLiveStepBar(force) {
@@ -866,8 +922,187 @@
       bar.classList.remove('sb-flash'); void bar.offsetWidth; bar.classList.add('sb-flash');
     });
 
+    // ===== 🎲 POLL 操作窗口（电脑版）=====
+    //   按盲抽后自动弹出，只显示这个 POLL 要做的事；揭晓结算后停在结果画面（可撤销 / 抽下一组 / 完成）。
+    //   随时可以关闭（✕、Esc、点窗口外面），右下角浮动按钮回来。窗口只是另一个操作入口，和页面按钮做的是同一件事。
+    const PM_STAGE_TEXT = { normal: '普通晋级（命中者晋级，其余淘汰）', consolation: '🎁 安慰奖（命中者得奖，其余回名单池）', finalist: '🎖️ 入围奖（命中者得奖，其余回名单池）', third: '🥉 季军争夺', final: '👑 冠亚军决战' };
+    const PM_COLORS = { 1: ['#f59e0b', '#1c1405'], 2: ['#38bdf8', '#071a2b'], 3: ['#f43f5e', '#1f0a10'], 4: ['#10b981', '#04261c'] };
+    let __pmOpen = false, __pmTrack = 0, __pmHtml = '';
+    function pmIsDesktop() { return window.matchMedia('(min-width: 1024px)').matches; }
+    function pmOpen() { if (!pmIsDesktop()) return; __pmOpen = true; if (hasOpenPoll()) __pmTrack = state.currentPollNumber; renderPollModal(true); }
+    function pmClose() { __pmOpen = false; renderPollModal(true); }
+    function pmDone() { __pmOpen = false; __pmTrack = 0; renderPollModal(true); }
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const uc = document.getElementById('undoConfirm');
+      if (uc && !uc.classList.contains('hidden')) closeUndoConfirm();
+      else if (__pmOpen) pmClose();
+    });
+
+    // 某个 POLL 的开奖记录（多组时每组一条，按 A、B、C、D 顺序）
+    function pmResultLog(poll) { return (state.drawLog || []).filter(e => e && e.type === 'poll' && e.poll === poll); }
+    function pmResultWord(e) {
+      const t = String((e && e.result) || '').replace(/^[^一-龥]+/, '');
+      return !t ? '' : (t === '晋级' ? '晋级' : '得' + t);
+    }
+    // 步骤条 ① 用：上一个 POLL 的结果一句话
+    function pmLastResultText() {
+      const u = state.undoPoll; if (!u) return '';
+      const logs = pmResultLog(u.poll); const multi = logs.length > 1;
+      const who = logs.map((e, i) => `${multi ? DrawLogic.GROUP_LETTERS[i] + ' 组 ' : ''}${escapeHtml(e.winner ? e.winner.name : '')}`).join('、');
+      return `POLL #${u.poll} · 票选号 #${u.trigger || '?'} · ${who} ${pmResultWord(logs[0])}`;
+    }
+    function pmGroupsHtml(groups, result) {
+      return `<div class="pm-groups ${groups.length === 1 ? 'one' : ''}">` + groups.map(g => `<div class="pm-group"><div class="pm-glabel">${g.label}</div>${
+        g.rows.map(r => `<div class="pm-row ${r.hit ? 'hit' : (result ? 'miss' : '')}"><span class="pm-no">#${r.no == null ? '?' : r.no}</span><span class="pm-name">${escapeHtml(r.name || '')}</span><span class="pm-order">${escapeHtml(r.orderNo || '')}</span>${r.hit ? `<span class="pm-tag">🏆 ${escapeHtml(g.tag || '命中')}</span>` : ''}</div>`).join('')
+      }</div>`).join('') + '</div>';
+    }
+    function pmStepsHtml(stepIdx, done) {
+      return SB_STEPS.map((s, k) => { const cls = done || k < stepIdx ? 'done' : k === stepIdx ? 'now' : '';
+        return `<div class="pm-step ${cls}">${cls === 'done' ? '✓' : '①②③④⑤'[k]} ${s}</div>`; }).join('<div class="pm-sep">›</div>');
+    }
+    function pmMain(icon, kicker, title, note, actHtml) {
+      return `<div class="pm-main"><div class="pm-icon">${icon}</div><div style="flex:1;min-width:0"><div class="pm-kicker">${kicker}</div><div class="pm-title">${title}</div>${note || ''}</div><div style="text-align:center">${actHtml || ''}</div></div>`;
+    }
+
+    // 算出窗口内容；没有东西可显示时返回 null
+    function pmView() {
+      if (!state || !state.rounds || !__adminListenersStarted) return null;
+      const revealingNow = state.pkStage === 'revealing' && (state.activeGroupIds || []).length > 0;   // 揭晓中 POLL 已标记完成，但窗口要继续显示
+      if (hasOpenPoll() || revealingNow) {
+        __pmTrack = state.currentPollNumber;
+        const v = liveStepView();
+        const ri = state.drawRoundIndex ?? currentRoundIndex;
+        const round = state.rounds[ri] || { candidates: [] };
+        const groups = DrawLogic.groupsOf(state);
+        const k = groups.length, n = DrawLogic.groupSizeOf(state) || (state.activeGroupIds || []).length;
+        const stage = DrawLogic.getRoundStage(state, ri);
+        const cand = id => (round.candidates || []).find(c => String(c.id) === String(id));
+        const gHtml = pmGroupsHtml(groups.map((g, gi) => ({
+          label: k > 1 ? `${DrawLogic.GROUP_LETTERS[gi]} 组 · ${g.length} 人` : `本组 · ${g.length} 人`,
+          rows: g.map(m => { const c = cand(m.id) || m; return { name: c.name || m.name, orderNo: c.orderNo || m.orderNo, no: null }; })
+        })), false);
+        const lock = DrawLogic.lockRemainingMs(state) > 0 ? `<div class="pm-warn">⏳ 大屏抽组动画还有 <span class="pm-lock"></span> 秒（这段时间不能点票选号）</div>` : '';
+        const t = state.triggerNumber;
+        let step = v.step, main;
+        if (state.pkStage === 'revealing') {
+          step = 4;
+          main = pmMain('🎰', '揭晓中', `票选号 <em>#${t}</em> · 大屏跑马灯中…`, `<div class="pm-note">约 7 秒后自动结算，结果会显示在这里</div>`, '');
+        } else if (t) {
+          step = 4;
+          const canReveal = !publicAdminActive;
+          main = pmMain('🎯', '已选票选号', `票选号 <em>#${t}</em> · 点「揭晓」`,
+            `<div class="pm-note">${canReveal ? '大屏、手机同时跑马灯约 7 秒' : '前台大屏主播在线：请在<b>大屏</b>上按【揭晓】'}</div>${lock}`,
+            (canReveal ? `<button class="pm-btn" onclick="revealPKWinner()">🎯 点击揭晓</button>` : '') + `<button class="pm-link" onclick="setTriggerNumber(${t})">号码选错了？取消重选</button>`);
+        } else if (step === 3) {
+          main = pmMain('🎯', '投票结束', '点 Shopee 最高票的号码',
+            `<div class="pm-note">${k > 1 ? `揭晓时每组各自随机分号码，同一个号码在 ${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} 组各命中一人` : '揭晓时才随机分号码'}</div>${lock}`,
+            `<div style="display:flex;gap:8px">${Array.from({ length: n }, (_, i) => `<button class="pm-btn pm-num" onclick="setTriggerNumber(${i + 1})">#${i + 1}</button>`).join('')}</div><button class="pm-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>`);
+        } else if (step === 2) {
+          main = pmMain('⏳', `观众投票中 · 已开 <span class="pm-timer"></span>`, `Shopee 投票：<em>${n} 个选项</em>（1~${n}）`,
+            `<div class="pm-note">在 Shopee 结束投票后，回来按右边</div>${lock}`,
+            `<button class="pm-btn" onclick="sbVoteClosed()">⏹ 投票已结束</button>`);
+        } else {
+          const opts = Array.from({ length: n }, (_, i) => `<span class="pm-opt">${i + 1}</span>`).join('');
+          main = pmMain('📱', '去 SHOPEE 开投票', `每组 <em>${n} 人</em> → 开 <em>${n} 个选项</em>`,
+            `<div>${opts}</div>${k > 1 ? `<div class="pm-warn">⚠️ 这次是 ${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} ${k} 组，<b>每组 ${n} 人</b>（共 ${n * k} 人）· ${k} 组共用同一个投票</div>` : ''}${lock}`,
+            `<button class="pm-btn" onclick="sbVoteOpened()">✅ 已开好 ${n} 个选项</button><button class="pm-link" onclick="pickRandomGroup()">名单要重抽？</button>`);
+        }
+        return { step, poll: state.currentPollNumber, chip: k > 1 ? `${k} 组同号 · 每组 ${n} 人` : `每组 ${n} 人`, stage: PM_STAGE_TEXT[stage] || '', main, groups: gHtml,
+          pill: `▶ 回到 POLL #${state.currentPollNumber} · ${'①②③④⑤'[step]} ${SB_STEPS[step]}${step === 2 ? ' <span class="pm-time pm-timer"></span>' : ''}` };
+      }
+      // 结算后：停在结果画面（直到按「完成」或抽下一组）
+      const u = state.undoPoll;
+      if (__pmTrack && u && u.poll === __pmTrack) {
+        const logs = pmResultLog(u.poll);
+        if (!logs.length) return null;
+        const multi = logs.length > 1;
+        const word = pmResultWord(logs[0]);
+        const gHtml = pmGroupsHtml(logs.map((e, i) => ({
+          label: multi ? `${DrawLogic.GROUP_LETTERS[i]} 组 · ${(e.members || []).length} 人` : `本组 · ${(e.members || []).length} 人`, tag: word,
+          rows: (e.members || []).map(m => ({ name: m.name, orderNo: m.orderNo, no: m.no, hit: !!e.winner && m.name === e.winner.name && (m.orderNo || '') === (e.winner.orderNo || '') }))
+        })), true);
+        const who = logs.map((e, i) => `${multi ? DrawLogic.GROUP_LETTERS[i] + ' 组 ' : ''}<em style="color:#6ee7b7">${escapeHtml(e.winner ? e.winner.name : '')}</em>`).join(' · ');
+        const why = DrawLogic.undoPollBlockReason(state);
+        const nv = liveStepView();
+        const nextBtn = nv.done ? `<button class="pm-btn" onclick="pmDone()">🏁 比赛结束</button>`
+          : (nv.btn && nv.act ? `<button class="pm-btn" onclick="pmDone();${nv.act}">${escapeHtml(nv.btn)}</button>` : '');
+        const main = pmMain('🎉', `已结算 · 票选号 #${u.trigger || '?'}`, `${who} ${word}`,
+          why ? `<div class="pm-note" style="color:#94a3b8">↩️ ${escapeHtml(why)}</div>` : `<button class="pm-undo" onclick="askUndoPoll()">↩️ 撤销这个 POLL（同一组名单重新投票）</button>`,
+          `<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch">${nextBtn}<button class="pm-btn2" onclick="pmDone()">✅ 完成，关闭</button></div>`);
+        const stg = (logs[0].stage || '');
+        return { step: 5, done: true, poll: u.poll, chip: multi ? `${logs.length} 组同号` : '', stage: escapeHtml(stg), main, groups: gHtml, pill: `▶ POLL #${u.poll} 结果` };
+      }
+      return null;
+    }
+
+    function renderPollModal(force) {
+      const box = document.getElementById('pollModal'), pill = document.getElementById('pollPill');
+      if (!box || !pill) return;
+      const v = pmIsDesktop() ? pmView() : null;
+      if (!v) { box.classList.add('hidden'); pill.classList.add('hidden'); __pmHtml = ''; return; }
+      const [color, bg] = v.done ? PM_COLORS[4] : (PM_COLORS[v.step] || PM_COLORS[1]);
+      if (__pmOpen) {
+        const html = `<div class="pm-box"><div class="pm-head"><span class="pm-poll">🎲 POLL #${v.poll}</span>${v.chip ? `<span class="pm-chip">${v.chip}</span>` : ''}<span class="pm-stage">${v.stage}</span>
+          <button class="pm-close" onclick="pmClose()">✕ 先关闭（Esc）</button></div>
+          <div class="pm-steps">${pmStepsHtml(v.step, v.done)}</div>${v.main}${v.groups}</div>`;
+        box.style.setProperty('--pm-color', color); box.style.setProperty('--pm-glow', color + '99'); box.style.setProperty('--pm-bg', bg);
+        if (force || html !== __pmHtml) { __pmHtml = html; box.innerHTML = html; }
+        box.classList.remove('hidden'); pill.classList.add('hidden');
+      } else {
+        box.classList.add('hidden');
+        if (pill.dataset.html !== v.pill) { pill.dataset.html = v.pill; pill.innerHTML = v.pill; }
+        pill.classList.remove('hidden');
+      }
+      // 只更新秒数，不重画按钮
+      const f = hasOpenPoll() ? sbFlow() : null;
+      document.querySelectorAll('#pollModal .pm-timer, #pollPill .pm-timer').forEach(el => { el.textContent = f && f.openedAt ? sbFmt(Date.now() - f.openedAt) : ''; });
+      document.querySelectorAll('#pollModal .pm-lock').forEach(el => { el.textContent = Math.ceil(DrawLogic.lockRemainingMs(state) / 1000); });
+    }
+
+    // ===== ↩️ 撤销上一个 POLL =====
+    function askUndoPoll() {
+      const why = DrawLogic.undoPollBlockReason(state);
+      if (why) { alert('⚠️ ' + why); return; }
+      const u = state.undoPoll, logs = pmResultLog(u.poll), multi = logs.length > 1;
+      const total = (u.members || []).length, k = u.groups > 1 ? u.groups : 1, n = Math.round(total / k);
+      const word = pmResultWord(logs[0]), isNormal = word === '晋级';
+      const winners = logs.map((e, i) => `${multi ? DrawLogic.GROUP_LETTERS[i] + ' 组 ' : ''}<b style="color:#6ee7b7">${escapeHtml(e.winner ? e.winner.name : '')}</b>`).join('、');
+      const opts = Array.from({ length: n }, (_, i) => i + 1).join('、');
+      const box = document.getElementById('undoConfirm');
+      box.innerHTML = `<div class="uc-box">
+        <div style="font-size:20px;font-weight:900;color:#fda4af">↩️ 撤销 POLL #${u.poll}？</div>
+        <div style="color:#e2e8f0;font-size:14px;margin-top:10px;line-height:1.75">
+          这次的结果会取消：<br>· ${winners} 的${isNormal ? '晋级' : word.replace(/^得/, '')}<br>· 其他 ${Math.max(0, total - logs.length)} 位的${isNormal ? '淘汰' : '结果（回名单池）'}<br><br>
+          同样 <b>${total} 位</b>${k > 1 ? `（${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} ${k} 组，每组 ${n} 人）` : ''}回到<b style="color:#fbbf24">投票前</b>，号码清空，改用 <b style="color:#fbbf24">POLL #${(state.pollCount || 0) + 1}</b> 重新投票。<br>
+          请在 Shopee <b style="color:#fbbf24">重新开投票：${n} 个选项（${opts}）</b>。<br>
+          <span style="color:#94a3b8;font-size:12px">开奖记录会留下一条「撤销 POLL #${u.poll}」。</span></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px">
+          <button onclick="closeUndoConfirm()" style="padding:10px 20px;border-radius:10px;font-weight:700;background:#334155;color:#e2e8f0">取消</button>
+          <button onclick="doUndoPoll()" style="padding:10px 20px;border-radius:10px;font-weight:900;background:#e11d48;color:#fff">↩️ 确定撤销，重新投票</button></div></div>`;
+      box.classList.remove('hidden');
+    }
+    function closeUndoConfirm() { const b = document.getElementById('undoConfirm'); if (b) b.classList.add('hidden'); }
+    function doUndoPoll() {
+      closeUndoConfirm();
+      const why = DrawLogic.undoPollBlockReason(state);
+      if (why) { alert('⚠️ ' + why); return; }
+      const r = DrawLogic.undoLastPoll(state, 'admin');
+      if (!r) { alert('⚠️ 撤销失败，请重新整理页面再试一次。'); return; }
+      if (!state.pollGroupHistory) state.pollGroupHistory = {};
+      state.pollGroupHistory[r.newPoll] = (state.activeGroupMembers || []).map(m => ({ id: String(m.id), name: m.name, orderNo: m.orderNo || '' }));
+      activeGroup4Ids = (state.activeGroupIds || []).map(String);
+      __lastGroupGeneratedTs = state.groupGeneratedAt;
+      currentRoundIndex = r.roundIndex;
+      saveState();
+      renderRoundTabs(); renderActiveGroupUI(); renderAdminView();
+      pmOpen();
+      alert(`↩️ 已撤销 POLL #${r.oldPoll}\n同一组名单改用 POLL #${r.newPoll} 重新投票，请到 Shopee 重新开投票。`);
+    }
+
     function renderWorkflowStatus() {
       try { renderLiveStepBar(); } catch (e) { console.warn('步骤条', e); }
+      try { renderPollModal(); } catch (e) { console.warn('POLL 窗口', e); }
       try { updateNextStepHint(); } catch (e) {}
       const bar = document.getElementById('workflowStatusBar');
       const icon = document.getElementById('workflowIcon');
@@ -1588,9 +1823,11 @@
 
       __lastGroupGeneratedTs = Date.now();
       state.groupGeneratedAt = __lastGroupGeneratedTs;   // 存进数据：刷新页面后锁定时间仍然有效
+      state.undoPoll = null;                              // 抽了新的一组：上一个 POLL 不能再撤销
       saveState();
       renderActiveGroupUI();
       renderAdminView();
+      pmOpen();
     }
 
 
@@ -2309,5 +2546,11 @@
     }
     function escapeHtml(str) { return str ? String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : ''; }
   </script>
+
+  <!-- 🎲 POLL 操作窗口（电脑版）：按盲抽后弹出，结算后停在结果画面；可随时关闭，右下角按钮回来 -->
+  <div id="pollModal" class="hidden" onclick="if (event.target === this) pmClose()"></div>
+  <button id="pollPill" class="hidden" onclick="pmOpen()"></button>
+  <!-- ↩️ 撤销 POLL 确认窗口 -->
+  <div id="undoConfirm" class="hidden" onclick="if (event.target === this) closeUndoConfirm()"></div>
 </body>
 </html>

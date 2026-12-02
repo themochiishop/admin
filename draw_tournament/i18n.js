@@ -55,6 +55,8 @@
     [/^前台大屏主播在线：请在$/, 'Host board is online: press', 'Skrin hos dalam talian: tekan'],
     [/^上点【揭晓】$/, 'Reveal there', 'Dedah di sana'],
     [/^✅ 投票已开好$/, '✅ Poll is open', '✅ Undian dibuka'],
+    [/^✅ 已开好 (\d) 个选项$/, '✅ Poll open ($1 options)', '✅ Undian dibuka ($1 pilihan)'],
+    [/^↩️ 撤销 POLL #(\d+)（同一组重新投票）$/, '↩️ Undo POLL #$1 (re-vote the same group)', '↩️ Batal POLL #$1 (undi semula kumpulan sama)'],
     [/^⏹ 投票已结束$/, '⏹ Poll closed', '⏹ Undian ditutup'],
     [/^🔄 导入名单$/, '🔄 Import list', '🔄 Import senarai'],
     [/^📄 导出 PDF$/, '📄 Export PDF', '📄 Eksport PDF'],
