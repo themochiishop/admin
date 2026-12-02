@@ -112,7 +112,8 @@ var MsmsPiTemplate = (() => {
       deposit: "Deposit / \u5B9A\u91D1",
       balance: "Balance / \u5C3E\u6B3E",
       full: "Full / \u5168\u6B3E",
-      postage: "Postage / \u90AE\u8D39"
+      postage: "Postage / \u90AE\u8D39",
+      warehouse: "On Arrival / \u5230\u4ED3\u8D27\u6B3E"
     }[d.stage] ?? d.stage;
     const t = (a, b) => `<div class="pi127-term">${esc(a)}<br>${esc(b)}</div>`;
     const total = (a, b, v, cls = "") => `<tr class="${cls}"><th>${a} / ${b}</th><td>${esc(v)}</td></tr>`;
@@ -329,7 +330,7 @@ function sheetHTML(t) {
   const Z = (en, z) => ZH(en, z, zh);
   const title = pi ? ZH("PROFORMA INVOICE", "形式发票") : po ? ZH("PURCHASE ORDER", "采购订单") : cm ? ZH("COMMISSION STATEMENT", "推荐费单") : "INVOICE";
   const noLabel = pi ? "PI NO." : po ? ZH("PO NO.", "单号") : cm ? ZH("STATEMENT NO.", "单号") : "INVOICE NO.";
-  const thirdRow = pi ? `<tr><th>VALID UNTIL 有效期</th><td><span data-pi-valid></span></td></tr><tr><th>ORDER REF 订单编号</th><td><input data-f="ref"></td></tr><tr><th>BUYER PO NO. 买方订单号</th><td><input data-f="poNo"></td></tr><tr><th>PAYMENT STAGE 付款阶段</th><td><select data-f="stage"><option value="D">Deposit 定金</option><option value="B">Balance 尾款</option><option value="F">Full 全款</option><option value="P">Postage 邮费</option></select></td></tr>` : po
+  const thirdRow = pi ? `<tr><th>VALID UNTIL 有效期</th><td><span data-pi-valid></span></td></tr><tr><th>ORDER REF 订单编号</th><td><input data-f="ref"></td></tr><tr><th>BUYER PO NO. 买方订单号</th><td><input data-f="poNo"></td></tr><tr><th>PAYMENT STAGE 付款阶段</th><td><select data-f="stage"><option value="D">Deposit 定金</option><option value="B">Balance 尾款</option><option value="F">Full 全款</option><option value="P">Postage 邮费</option><option value="W">On Arrival 到仓货款</option></select></td></tr>` : po
     ? `<tr data-row="delivery"><th style="white-space:nowrap">${ZH("DELIVERY DATE", "交货日期")}</th><td>${dateCell("delivery")}</td></tr>`
     : cm ? `<tr><th>${ZH("PERIOD", "结算月份")}</th><td><input data-f="ref" placeholder="YYYY-MM" autocomplete="off"></td></tr>`
     : `<tr><th>DUE DATE</th><td>${dateCell("due", false)}</td></tr>`;
@@ -543,7 +544,7 @@ function totals(t) {
     const total = Math.max(0, round2(sub - num(s.clawback) + num(s.carry)));
     return { sub, dep: 0, total, now: total, isDepositStage: false };
   }
-  const dep = (t === "po" || t === "pi" && s.stage === "B") ? round2(num(s.deposit)) : 0;
+  const dep = (t === "po" || t === "pi" && (s.stage === "B" || s.stage === "W")) ? round2(num(s.deposit)) : 0;
   const total = Math.max(0, round2(sub + num(s.shipping) + num(s.other) - dep));
   // 30% 定金单：付款阶段是 30% 定金、还没扣过定金时，另算「本次应付」
   // 定金单：付款阶段写 Deposit、还没扣过定金时，另算「本次应付」
@@ -1450,7 +1451,7 @@ function renderPiState(){const p=state.pi,sh=sheetOf('pi');if(!sh)return;const f
  sh.classList.toggle('pi127-readonly',!!p.fromMsms);let unified=sh.querySelector('.pi127-unified');if(p.fromMsms){if(!unified){unified=document.createElement('div');unified.className='pi127-unified';sh.appendChild(unified);}unified.innerHTML=MsmsPiTemplate.renderPiTemplate(pi127Data());}else unified?.remove();
 }
 function initPiBridge(q,str){const old=state.pi;if(!old.savedNo&&(old.vendor.name||old.rows.some(r=>r.desc||num(r.price)>0))&&!confirm('检测到本地有未保存的 PI 草稿，是否覆盖？')){clearQuery();return;}
- const p=newState('pi');p.fromMsms=true;p.piId=str('piId',36);p.supplierShop=str('vName');p.vendor={name:p.supplierShop};p.no=str('no',100);p.ref=str('ref',60);p.stage=['D','B','F','P'].includes(str('stage'))?str('stage'):'F';p.terms={D:'Deposit',B:'Balance',F:'Full',P:'Postage'}[p.stage];p.date=q.get('issuedAt')&&Number.isFinite(Date.parse(q.get('issuedAt')))?dstr(new Date(q.get('issuedAt'))):today();p.poNo=str('poNo',100);p.deposit=str('deposit',30);p.payNow=str('payNow',30);p.shipping=str('postage',30);p.piAmount=str('amount',30);p.paymentGoods=str('paymentGoods',30);p.orderTotal=str('orderTotal',30);p.postage=num(p.shipping)>0;p.postageRefs=str('postageRefs',500);p.tnc=piTerms(p.ref);p.confirmedAt=str('confirmedAt',40);p.confirmedBy=str('confirmedBy',120);p.requestFormal=!!p.confirmedAt;p.handoffReady=false;
+ const p=newState('pi');p.fromMsms=true;p.piId=str('piId',36);p.supplierShop=str('vName');p.vendor={name:p.supplierShop};p.no=str('no',100);p.ref=str('ref',60);p.stage=['D','B','F','P','W'].includes(str('stage'))?str('stage'):'F';p.terms={D:'Deposit',B:'Balance',F:'Full',P:'Postage',W:'On Arrival'}[p.stage];p.date=q.get('issuedAt')&&Number.isFinite(Date.parse(q.get('issuedAt')))?dstr(new Date(q.get('issuedAt'))):today();p.poNo=str('poNo',100);p.deposit=str('deposit',30);p.payNow=str('payNow',30);p.shipping=str('postage',30);p.piAmount=str('amount',30);p.paymentGoods=str('paymentGoods',30);p.orderTotal=str('orderTotal',30);p.postage=num(p.shipping)>0;p.postageRefs=str('postageRefs',500);p.tnc=piTerms(p.ref);p.confirmedAt=str('confirmedAt',40);p.confirmedBy=str('confirmedBy',120);p.requestFormal=!!p.confirmedAt;p.handoffReady=false;
  try{const rows=JSON.parse(q.get('items')||'[]');if(!Array.isArray(rows)||rows.length>100)throw Error();p.rows=rows.map(r=>({desc:String(r.desc||'').slice(0,300),qty:num(r.qty),price:String(r.price||'')}));}catch{p.rows=[];p.confirmedAt='';p.requestFormal=false;msmsNotice='PI 货品资料读取失败，请返回 MSMS 重新打开';}
  const h=str('h',64);if(/^[0-9a-f-]{36}$/i.test(h))msmsHandoff=h;msmsTarget='pi';state.pi=p;state.tab='pi';clearQuery();try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch{}
 }
@@ -1473,6 +1474,6 @@ initFirebase();
 // All PI exports use the same template as MSMS (generated canonical renderer above).
 function pi127Data(){const p=state.pi,v=p.vendor||{},formal=isPiConfirmed(p),sub=p.rows.reduce((n,r)=>n+Math.round(num(r.qty)*num(r.price)*100),0)/100;const now=p.piAmount||(p.stage==='D'?p.payNow:String(sub+num(p.shipping)+num(p.other)-num(p.deposit)));
  const issued=parseD(p.date)||new Date(),valid=new Date(issued);valid.setFullYear(valid.getFullYear()+1);
- return {no:p.no,orderRef:p.ref,date:p.date,validUntil:dstr(valid),stage:{D:'deposit',B:'balance',F:'full',P:'postage'}[p.stage]||'full',formal,seller:v.acctName||String(v.name||'').replace(/\s*\([^)]*\)\s*$/,''),systemName:p.supplierShop||String(v.name||'').match(/\(([^)]+)\)\s*$/)?.[1]||v.name||'',sellerId:v.regNo,phone:v.phone,account:v.acct,items:p.rows.filter(r=>r.desc||num(r.qty)||num(r.price)).map(r=>({...r,price:num(r.price).toFixed(2)})),orderTotal:p.orderTotal||sub.toFixed(2),goods:p.paymentGoods||(p.stage==='D'?num(p.payNow).toFixed(2):(num(now)-num(p.shipping)).toFixed(2)),postage:num(p.shipping).toFixed(2),paid:num(p.deposit).toFixed(2),due:num(now).toFixed(2),confirmedBy:p.confirmedBy||v.name,confirmedAt:p.fromMsms&&p.confirmedAt?new Date(p.confirmedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):p.confirmDate,signature:p.signatureImage,stampUrl:'signcop.png',...(!p.fromMsms?{customTerms:p.tnc,beneficiaryNote:p.payNote,other:num(p.other).toFixed(2),shipLines:[p.deliver.name,p.deliver.a1,p.deliver.a2,[p.deliver.postcode,p.deliver.city,p.deliver.state].filter(Boolean).join(', '),p.deliver.attn?'Attn / 收件: '+p.deliver.attn:'',p.deliver.phone?'Tel / 电话: '+p.deliver.phone:''].filter(Boolean)}:{})};
+ return {no:p.no,orderRef:p.ref,date:p.date,validUntil:dstr(valid),stage:{D:'deposit',B:'balance',F:'full',P:'postage',W:'warehouse'}[p.stage]||'full',formal,seller:v.acctName||String(v.name||'').replace(/\s*\([^)]*\)\s*$/,''),systemName:p.supplierShop||String(v.name||'').match(/\(([^)]+)\)\s*$/)?.[1]||v.name||'',sellerId:v.regNo,phone:v.phone,account:v.acct,items:p.rows.filter(r=>r.desc||num(r.qty)||num(r.price)).map(r=>({...r,price:num(r.price).toFixed(2)})),orderTotal:p.orderTotal||sub.toFixed(2),goods:p.paymentGoods||(p.stage==='D'?num(p.payNow).toFixed(2):(num(now)-num(p.shipping)).toFixed(2)),postage:num(p.shipping).toFixed(2),paid:num(p.deposit).toFixed(2),due:num(now).toFixed(2),confirmedBy:p.confirmedBy||v.name,confirmedAt:p.fromMsms&&p.confirmedAt?new Date(p.confirmedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):p.confirmDate,signature:p.signatureImage,stampUrl:'signcop.png',...(!p.fromMsms?{customTerms:p.tnc,beneficiaryNote:p.payNote,other:num(p.other).toFixed(2),shipLines:[p.deliver.name,p.deliver.a1,p.deliver.a2,[p.deliver.postcode,p.deliver.city,p.deliver.state].filter(Boolean).join(', '),p.deliver.attn?'Attn / 收件: '+p.deliver.attn:'',p.deliver.phone?'Tel / 电话: '+p.deliver.phone:''].filter(Boolean)}:{})};
 }
 function pi127ExportCopy(){const copy=document.createElement('div');copy.className='sheet pi127-export';copy.innerHTML=MsmsPiTemplate.renderPiTemplate(pi127Data());return copy;}
