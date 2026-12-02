@@ -11,6 +11,11 @@
   <title>📦 打包 - Mochiishop</title>
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/jpeg" href="../logo.png">
+  <!-- 📱 「Mochii Packing」App（2026-12-02）：打包页有自己的 App 设定档，安装后打开直接是打包页
+       要放在 theme.js 前面：theme.js 看到页面已经有设定档，就不会再挂「Mochii 会员系统」那份 -->
+  <link rel="manifest" href="/pack/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/pack/img/app-180.png">
+  <meta name="apple-mobile-web-app-title" content="Mochii Packing">
   <link rel="stylesheet" href="../member-system/css/admin.css">
   <script src="../member-system/js/theme.js"></script>
   <style>
