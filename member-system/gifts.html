@@ -59,7 +59,7 @@
       <div class="page-head">
         <div>
           <h2>🎁 指定小礼物</h2>
-          <p class="muted">送给指定会员的小礼物：随下一单寄出（🧺 打包清单扫到他的单会提醒），或单独寄出。会员在「中奖记录」看得到，也会收到铃铛通知。抽奖没中的小礼物在「领奖追踪」。</p>
+          <p class="muted">送给指定会员的小礼物：随下一单寄出（📦 打包清单扫到他的单会提醒），或单独寄出。会员在「中奖记录」看得到，也会收到铃铛通知。抽奖没中的小礼物在「领奖追踪」。</p>
         </div>
       </div>
       <p id="pageError" class="msg err hidden"></p>
@@ -313,7 +313,7 @@
         const addr = s.address;
         body = `<div class="g-ship">${s.trackingNo
             ? `🚚 ${esc(s.carrierName || "")} <b>${esc(s.trackingNo)}</b>${s.trackingUrl ? ` <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">🔗 查询</a>` : ""}`
-            : `📦 随订单 <code>${esc(g.sentOrder || s.orderNo || "-")}</code> 一起寄出${s.via === "pack" ? " · 🧺 打包清单" : s.via === "admin" ? " · 后台标记" : ""}`}
+            : `📦 随订单 <code>${esc(g.sentOrder || s.orderNo || "-")}</code> 一起寄出${s.via === "pack" ? " · 📦 打包清单" : s.via === "admin" ? " · 后台标记" : ""}`}
           ${addr ? `<br>📍 ${esc([addr.name, addr.phone].filter(Boolean).join(" · "))}<br>${esc([addr.line1, addr.line2].filter(Boolean).join(", "))}<br>${esc([addr.postcode, addr.city, addr.state].filter(Boolean).join(" "))}` : ""}
           <br><span class="meta">寄出 ${fmtDate(toDate(g.sentAt), true)}</span></div>
           <div class="actions"><button class="btn btn-ghost" data-act="unship">↩️ 取消寄出（改回待寄）</button></div>`;

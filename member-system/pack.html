@@ -41,7 +41,7 @@
     .prow { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; align-items: center; padding: 8px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
     .prow:hover { background: var(--soft2); } .prow.sel { background: var(--pink-bg); border-color: #f9a8d4; }
     .no { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
-    .no b { font-size: 1.12rem; color: var(--ink); letter-spacing: .03em; }
+    .no b { font-size: .92rem; color: var(--ink); letter-spacing: .03em; }   /* 后四位：粗体，只比前面大一点（2026-12-02）*/
     .prow .who { font-size: .86rem; font-weight: 700; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .prow .sb { font-size: .74rem; color: var(--muted); font-weight: 400; }
     .prow .tag { font-size: .7rem; white-space: nowrap; }
@@ -88,6 +88,41 @@
       .box { max-height: 70vh; }
       .prow { grid-template-columns: 120px 1fr auto; }
     }
+    /* ===== 📱 手机排版（2026-12-02）===== */
+    .pk-shift.wait { background: var(--soft2); color: var(--text2); border: 1px solid var(--line); }
+    .pk-shift.run { background: var(--blue-bg); color: var(--blue-tx); }
+    @media (max-width: 600px) {
+      .pk-wrap { padding: 0 10px 20px; margin-top: 10px; }
+      .pk-head { gap: 6px; }
+      .pk-head h2 { width: 100%; font-size: 1.1rem; }
+      .pk-head select { width: 100%; }
+      .pk-head .btn { flex: 1; text-align: center; justify-content: center; }
+      .pk-head .btn { padding: 6px 10px; font-size: .78rem; }
+      .pk-range { font-size: .72rem; margin: 0 0 8px; }
+      /* 数字卡：5 张排一行 */
+      .pk-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+      .pk-stat { padding: 7px 6px; border-radius: 10px; text-align: center; }
+      .pk-stat .n { font-size: 1.2rem; }
+      .pk-stat .l { font-size: .64rem; margin-top: 2px; line-height: 1.25; }
+      .pk-shift { font-size: .8rem; padding: 8px 10px; }
+      /* 分页按钮：一行，左右滑 */
+      .pk-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 5px; margin: 0 -10px 10px; padding: 0 10px 2px; scrollbar-width: none; }
+      .pk-tabs::-webkit-scrollbar { display: none; }
+      .pk-tabs button { flex-shrink: 0; padding: 6px 11px; font-size: .8rem; white-space: nowrap; }
+      /* 包裹列表：单号一行（后四位小一号）+ 状态；下一行买家 */
+      .prow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "no tag" "who who"; gap: 2px 8px; padding: 8px 6px; }
+      .prow .no { grid-area: no; white-space: nowrap; overflow-wrap: normal; font-size: .74rem; }
+      .prow .who { grid-area: who; font-size: .82rem; }
+      .prow .tag { grid-area: tag; }
+      /* 表格（开工/收工记录、收工记录、新人卡）：每一行变成一张小卡 */
+      .tbl thead { display: none; }
+      .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+      .tbl tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; }
+      .tbl td { display: flex; gap: 10px; border: 0; padding: 3px 0; font-size: .8rem; }
+      .tbl td::before { content: attr(data-l); flex: 0 0 5.2em; color: var(--muted); font-size: .72rem; padding-top: 1px; }
+      .tbl td[data-l=""]::before { display: none; }
+      .card2 { padding: 10px 12px; }
+    }
     @media print {
       body * { visibility: hidden; } #printArea, #printArea * { visibility: visible; }
       #printArea { position: absolute; left: 0; top: 0; width: 100%; color: #000; }
@@ -102,7 +137,7 @@
 
     <div class="pk-wrap">
       <div class="pk-head">
-        <h2>🧺 打包管理</h2>
+        <h2>📦 打包管理</h2>
         <select id="rangeSel" title="时间段">
           <option value="live">🎥 最近一场直播（20:00–08:00）</option>
           <option value="prev">🎥 上一场直播</option>
@@ -218,7 +253,7 @@
     import { app } from "./js/firebase-config.js";
     import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js";
     import { requireAdmin, renderAdminNav, esc } from "./js/admin-common.js";
-    import { packIssues, liveRange } from "./js/pack-issues.js";
+    import { packIssues, packState, liveRange } from "./js/pack-issues.js";
 
     const $ = id => document.getElementById(id);
     renderAdminNav("pack");
@@ -279,13 +314,19 @@
         parcels = b.parcels || []; pending = b.pending || []; shift = b.shift || null;
         logs = l.list || []; shifts = l.shifts || []; sessions = l.sessions || [];
       } catch (e) {
-        $("plist").innerHTML = `<div class="empty">载入失败：${esc(errText(e))}<br>（后端 pkAdmin 部署了吗？有「🧺 打包清单」权限吗？）</div>`;
+        $("plist").innerHTML = `<div class="empty">载入失败：${esc(errText(e))}<br>（后端 pkAdmin 部署了吗？有「📦 打包清单」权限吗？）</div>`;
         return;
       }
       paintAll();
       if (sel) { const p = parcels.find(x => x.orderNo === sel); if (p) openParcel(p); }
     }
     function paintAll() { paintStats(); paintParcels(); paintLog(); paintPending(); paintIssues(); }
+    // 📱 手机：表格每一行变成小卡，每格前面显示栏位名（从表头复制到 data-l）
+    const labelTables = root => (root || document).querySelectorAll("table.tbl").forEach(tb => {
+      const hs = [...tb.querySelectorAll("thead th")].map(th => th.textContent.trim());
+      tb.querySelectorAll("tbody tr").forEach(tr => [...tr.children].forEach((td, i) => { if (!td.hasAttribute("data-l")) td.setAttribute("data-l", td.colSpan > 1 ? "" : (hs[i] || "")); }));
+    });
+    new MutationObserver(() => labelTables()).observe(document.querySelector(".pk-wrap"), { childList: true, subtree: true });
 
     // ---------- 统计 + 收工 ----------
     function paintStats() {
@@ -294,10 +335,16 @@
       const cards = [["parcels", "all", parcels.length, "📦 包裹"], ["parcels", "done", done, "✅ 已打包"], ["parcels", "notdone", parcels.length - done, "⏳ 未打包"],
         ["parcels", "todo", todo, "🎁 要放东西"], ["issues", "", iss, "⚠️ 需要处理", iss ? "warn" : ""]];
       $("stats").innerHTML = cards.map(([tab, f, n, l, c]) => `<button class="pk-stat ${c || ""}" data-go="${tab}" data-f="${f}"><div class="n">${n}</div><div class="l">${l}</div></button>`).join("");
-      const ended = range.to < Date.now();
+      // 2026-12-02：收工了 / 直播进行中 / 还没开工 / 打包中 / 打包停了 / 全部打好了
+      const st = packState({ parcels, shift, range, sessions });
+      const runTx = st.run ? `<b>${esc(nameOf(st.run.by, st.run.byName))}</b> ${fmtH(st.run.startedAt)} 开工中` : `打包中（最后一包 ${fmtH(st.last)}）`;
       $("shiftBox").innerHTML = shift
         ? `<div class="pk-shift ok">🏁 <b>${esc(nameOf(shift.by, shift.byName))}</b> ${fmtT(shift.finishedAt)} 收工 · 已打包 ${shift.packed}/${shift.total}${shift.remaining.length ? ` · 剩 ${shift.remaining.length} 包（${esc(shift.remaining.map(x => "#" + x.orderNo.slice(-4) + " " + x.reason).join("、"))}）` : " · 全部完成 ✅"}${shift.note ? ` · 备注：${esc(shift.note)}` : ""}</div>`
-        : parcels.length ? `<div class="pk-shift no">${ended ? "⚠️ 这一场还没有人按「🏁 收工」" : "⏳ 这一场还在进行（打包员做完会按「🏁 收工」）"}</div>` : "";
+        : st.kind === "live" ? `<div class="pk-shift wait">⏳ 这一场直播还在进行（${fmtH(range.to)} 结束后才开始打包）</div>`
+        : st.kind === "waiting" ? `<div class="pk-shift wait">🕗 还没开工打包 · 这一场 ${st.total} 包，打包员按「▶ 开工」或扫第一包后这里会显示进度</div>`
+        : st.kind === "running" ? `<div class="pk-shift run">⏱ ${runTx} · 已打包 ${st.done}/${st.total}</div>`
+        : st.kind === "stalled" ? `<div class="pk-shift no">⚠️ 打包停了：已打包 ${st.done}/${st.total}，最后一包是 ${fmtT(st.last)}，没有人按「🏁 收工」</div>`
+        : st.kind === "allDone" ? `<div class="pk-shift ok">✅ 全部 ${st.total} 包都打好了（没有人按「🏁 收工」也没关系）</div>` : "";
       const n = issues().filter(x => x.hi).length;
       $("issueCnt").textContent = n; $("issueCnt").hidden = !n;
     }
@@ -477,7 +524,7 @@
 
     // ---------- ⚠️ 需要处理 ----------
     // ⚠️ 需要处理：和总览共用（js/pack-issues.js）
-    const issues = () => packIssues({ parcels, pending, shift, range });
+    const issues = () => packIssues({ parcels, pending, shift, range, sessions });
     function paintIssues() {
       const L = issues();
       $("ilist").innerHTML = L.length ? `<div class="meta" style="color:var(--muted);font-size:.8rem">⚠️ 黄色 = 要处理；白色 = 提醒</div>` + L.map(x => `<div class="issue ${x.hi ? "hi" : ""}" ${x.no ? `data-no="${esc(x.no)}"` : ""}><span class="i">${x.icon}</span><div class="tx">${x.html}</div>${x.act || ""}</div>`).join("")
