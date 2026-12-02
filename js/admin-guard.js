@@ -29,7 +29,7 @@ export const PERM_TREE = [
     { id: "search", icon: "🔍", label: "订单查询" },
     { id: "cod", icon: "📦", label: "COD 手动 AWB 打印" },
     // 打包清单：勾选随单寄出的小礼物、中奖奖品、兑换商品（2026-11-10）
-    { id: "pack", icon: "🧺", label: "打包清单" },
+    { id: "pack", icon: "📦", label: "打包清单" },
   ] },
   { group: "🎫 会员与内容", items: [
     // 会员系统按页面细分；以前整个勾了（member: true）的人，等于下面全部都有
