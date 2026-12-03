@@ -18,6 +18,12 @@
     :root[data-theme="dark"] .claim-link.has-todo { background: rgba(225,29,72,.15); border-color: rgba(253,164,175,.45); color: #fda4af; }
     .claim-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #e11d48; color: #fff; font-size: .72rem; display: inline-flex; align-items: center; justify-content: center; }
     .claim-count[hidden] { display: none; }
+    /* 🍀 没中奖小礼物：不急的事，用安静的琥珀色、不闪；0 份时灰色 */
+    .sg-link { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+    .sg-link:hover { background: #fef3c7; }
+    :root[data-theme="dark"] .sg-link { background: rgba(245,158,11,.1); border-color: rgba(252,211,77,.35); color: #fcd34d; }
+    .sg-count { background: #d97706; }
+    .sg-count.zero { background: #64748b; }
     @keyframes claimBlink { 0%, 100% { box-shadow: 0 0 0 0 rgba(225,29,72,.5); } 50% { box-shadow: 0 0 0 7px rgba(225,29,72,0); } }
     @media (prefers-reduced-motion: reduce) { .claim-link.has-todo { animation: none; } }
     .tabs button .cnt { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: #e11d48; color: #fff; font-size: .7rem; }
@@ -265,6 +271,7 @@
 
       <!-- 📋 中奖记录 -->
       <div class="tabs" id="tabs">
+        <a id="sgLink" class="claim-link sg-link" href="../draw_tournament/claims.html#sg" target="_blank" title="每月抽奖没中奖的买家：随下一单送的小礼物（不是「指定小礼物」）">🍀 没中奖小礼物<span id="sgCount" class="claim-count sg-count">0</span></a>
         <a id="drawClaimLink" class="claim-link" href="../draw_tournament/claims.html" target="_blank" title="每月抽奖全部得主（包括还不是会员的）：联系、寄送进度、📲 WhatsApp 通知">🎁 领奖追踪<span id="drawClaimCount" class="claim-count" hidden></span></a>
         <button data-tab="unclaimed" class="active">待领取</button>
         <button data-tab="claimed">待审核</button>
@@ -1422,6 +1429,27 @@
       } catch (e) {
         $("panel").innerHTML = `<p class="empty">载入失败：${esc(e.message)}</p>`;
       }
+    });
+  </script>
+  <!-- 🍀 没中奖小礼物的数字：每月抽奖生成的、还在等买家下单的份数（不算「指定小礼物」）；0 份也显示 0 -->
+  <script type="module">
+    import { auth, db } from "./js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    const link = document.getElementById("sgLink"), count = document.getElementById("sgCount");
+    let started = false;
+    onAuthStateChanged(auth, user => {
+      if (!user || started) return;
+      started = true;
+      onSnapshot(query(collection(db, "smallGifts"), where("status", "==", "pending")), snap => {
+        const list = snap.docs.map(d => d.data()).filter(g => !g.manual && g.batchId !== "manual");
+        const ready = list.filter(g => g.orderFound).length;
+        count.textContent = list.length;
+        count.classList.toggle("zero", !list.length);
+        link.title = list.length
+          ? `每月抽奖没中奖的小礼物：${list.length} 份待寄${ready ? `（其中 ${ready} 份买家已下新单，等打包）` : "（等买家下单）"}。点开看名单。和「指定小礼物」是分开的`
+          : "每月抽奖没中奖的小礼物：目前没有待寄的。点开可以生成。和「指定小礼物」是分开的";
+      }, e => { console.warn("没中奖小礼物数字", e); count.textContent = "-"; });
     });
   </script>
   <!-- 🎁 领奖追踪数字（和控制台首页一样）：抽奖系统 draw-tournament 登录过、有「领奖追踪」权限才显示数字；按钮本身一直都在 -->
