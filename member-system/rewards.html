@@ -8,6 +8,12 @@
   <link rel="stylesheet" href="css/admin.css">
   <script src="js/theme.js"></script>
   <style>
+    .gal-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gal-it { width: 84px; }
+    .gal-it img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+    .gal-btns { display: flex; justify-content: space-between; margin-top: 3px; }
+    .gal-btns button { padding: 2px 5px; font-size: .78rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; }
+    .gal-btns button:disabled { opacity: .35; cursor: default; }
     .cat-row { display: grid; grid-template-columns: 54px 1fr 1fr 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
     .cat-row input { margin: 0; }
     .cat-row .btns { display: flex; gap: 4px; }
@@ -171,6 +177,15 @@
   <img id="rpreview" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">
   <button type="button" class="btn btn-ghost" id="rimageRemove">移除图片</button>
 </div>
+          <!-- 📷 更多商品图（2026-12-03）：只给没有款式的商品；会员在商品弹窗左右滑看，主图是封面 -->
+          <div id="galSec" style="margin:4px 0 12px">
+            <b style="font-size:.9rem;color:var(--ink)">📷 更多商品图（选填，最多 8 张）</b>
+            <p class="meta" id="galHint" style="margin:2px 0 6px">会员点开商品后可以左右滑看；可以一次选好几张</p>
+            <div class="gal-list" id="galList"></div>
+            <label class="btn btn-ghost" id="galAdd" style="display:inline-block;margin-top:6px">➕ 加图片
+              <input type="file" id="galFile" accept="image/*" multiple hidden>
+            </label>
+          </div>
           <!-- 🎨 款式（选填）：例如手链 A1–A5。会员在图片上左右滑动看每一款，兑换时选款式 -->
           <div id="varSec" style="margin-top:6px">
             <b style="font-size:.9rem;color:var(--ink)">🎨 款式（选填）</b>
@@ -563,6 +578,7 @@ function renderVariants() {
     </div>`).join("");
   $("varAdd").classList.toggle("hidden", variantRows.length >= MAX_VARIANTS);
   syncMainStock();
+  renderGallery();   // 📷 有款式就不能加更多商品图
 }
 // 📦 有款式：总库存 = 各款式库存加起来（自动算，不能手动改）；有一款没填库存 = 不限
 function variantTotal() {
@@ -586,6 +602,8 @@ function readVariantInputs() {
   });
 }
 $("varAdd").addEventListener("click", () => {
+  if (!variantRows.length && galleryRows.length
+    && !confirm(`加了款式之后，左右滑动会变成看款式，「更多商品图」的 ${galleryRows.length} 张会在储存时拿掉。确定要加款式？`)) return;
   readVariantInputs();
   variantRows.push({ id: "v" + Date.now().toString(36), name: "", image: "", stock: null });
   renderVariants(); dirty = true;
@@ -612,6 +630,56 @@ function variantsData() {
   variantRows.forEach((v, i) => { out[v.id] = { name: v.name, image: v.image || "", order: i, stock: typeof v.stock === "number" ? v.stock : null }; });
   return out;
 }
+
+// ---------- 📷 更多商品图（只给没有款式的商品）----------
+const GAL_MAX = 8;
+let galleryRows = [];   // [url, ...]，顺序 = 会员看到的顺序（主图之后）
+function hasVariantRows() { return variantRows.length > 0; }
+function renderGallery() {
+  const off = hasVariantRows();
+  $("galList").innerHTML = off ? "" : galleryRows.map((u, i) => `
+    <div class="gal-it">
+      <img src="${esc(u)}" alt="" loading="lazy">
+      <div class="gal-btns">
+        <button type="button" data-gmv="${i}" data-d="-1" ${i ? "" : "disabled"} title="往前">←</button>
+        <button type="button" data-gcover="${i}" title="设为封面">⭐</button>
+        <button type="button" data-gmv="${i}" data-d="1" ${i < galleryRows.length - 1 ? "" : "disabled"} title="往后">→</button>
+        <button type="button" data-gdel="${i}" title="删除">✕</button>
+      </div>
+    </div>`).join("");
+  $("galAdd").classList.toggle("hidden", off || galleryRows.length >= GAL_MAX);
+  $("galHint").textContent = off
+    ? "这个商品有款式，左右滑动是看款式，所以不能加更多商品图（避免和选款式混在一起）"
+    : `会员点开商品后可以左右滑看；可以一次选好几张（${galleryRows.length}/${GAL_MAX}）· ⭐ = 设为封面`;
+}
+$("galFile").addEventListener("change", async () => {
+  const files = [...$("galFile").files].slice(0, GAL_MAX - galleryRows.length);
+  $("galFile").value = "";
+  if (!files.length) return;
+  // 一张一张上传，照选的顺序排
+  for (const f of files) {
+    if (galleryRows.length >= GAL_MAX) break;
+    await withUpload(f, url => { if (galleryRows.length < GAL_MAX) galleryRows.push(url); renderGallery(); dirty = true; });
+  }
+});
+$("galList").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.gmv != null) {
+    const i = +b.dataset.gmv, j = i + +b.dataset.d;
+    if (j < 0 || j >= galleryRows.length) return;
+    [galleryRows[i], galleryRows[j]] = [galleryRows[j], galleryRows[i]];
+  } else if (b.dataset.gdel != null) {
+    if (!confirm("删除这张商品图？")) return;
+    galleryRows.splice(+b.dataset.gdel, 1);
+  } else if (b.dataset.gcover != null) {
+    // ⭐ 设为封面：这张换成主图，原本的主图放回这张的位置（没有主图就直接拿走）
+    const i = +b.dataset.gcover, u = galleryRows[i];
+    if (currentImage) galleryRows[i] = currentImage; else galleryRows.splice(i, 1);
+    currentImage = u; showPreview(u);
+  } else return;
+  renderGallery(); dirty = true;
+});
 
 $("rimageRemove").addEventListener("click", () => {
   currentImage = null;
@@ -1054,9 +1122,11 @@ $("rimageRemove").addEventListener("click", () => {
       $("vcNote").value = vc.note || "";
       updateCouponUI();
       currentImage = r ? (r.image || null) : null;
+      galleryRows = Array.isArray(r && r.gallery) ? r.gallery.filter(u => typeof u === "string" && u).slice(0, GAL_MAX) : [];
       variantRows = Object.entries((r && r.variants) || {}).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
         .map(([id, v]) => ({ id, name: v.name || "", image: v.image || "", stock: typeof v.stock === "number" ? v.stock : null }));
       renderVariants();
+      renderGallery();
 $("rimage").value = "";
 showPreview(currentImage);
       $("formMsg").textContent = "";
@@ -1135,6 +1205,7 @@ showPreview(currentImage);
         ...readOpen(),
         image: currentImage,
         variants: variantsData(),
+        gallery: hasVariantRows() ? [] : galleryRows.slice(0, GAL_MAX),   // 📷 有款式的商品不放更多商品图
         updatedAt: serverTimestamp()
       };
       if (data.comingSoon && data.openAt && data.openAt.toDate() <= new Date()) {
