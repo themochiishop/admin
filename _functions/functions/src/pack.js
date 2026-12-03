@@ -106,13 +106,18 @@ async function loadPending(db) {
   for (const w of await byStatus(db, "prizeWins", ["unclaimed", "claimed", "approved"])) {
     if (!w.uid || w.delivery === "separate") continue;
     since("prize", w);
+    // 📌 店主指定随哪一张单（只在那一包出现）；⏸️ 店主暂停寄出（只提醒、不能勾）
+    const lo = typeof w.linkedOrder === "string" ? w.linkedOrder : "";
+    const pin = lo ? ` · 📌 放进 #${lo}` : "", pinEn = lo ? ` · 📌 goes in #${lo}` : "";
     const base = { kind: "prize", id: w.id, icon: "🏆", title: `中奖奖品「${w.prizeName || ""}」`, prep: w.prizeName || "中奖奖品",
-      src: `${w.drawMonth || ""} 抽奖`.trim() };
+      src: `${w.drawMonth || ""} 抽奖`.trim(), linkedOrder: lo };
     const en = { title: `Prize "${w.prizeName || ""}"`, prep: w.prizeName || "Prize", src: `${w.drawMonth || ""} draw`.trim() };
-    if (w.status === "unclaimed") add("u:" + w.uid, { ...base, sub: `${w.drawMonth || ""} · 会员还没按领取`, can: false, warn: "会员还没领取",
+    if (w.hold === true) add("u:" + w.uid, { ...base, sub: `${w.drawMonth || ""} · ⏸️ 店主暂停寄出${pin}`, can: false, warn: "店主暂停寄出，这次不要放",
+      en: { ...en, sub: `${w.drawMonth || ""} · ⏸️ on hold by the shop${pinEn}`, warn: "On hold by the shop — don't pack it this time" } });
+    else if (w.status === "unclaimed") add("u:" + w.uid, { ...base, sub: `${w.drawMonth || ""} · 会员还没按领取`, can: false, warn: "会员还没领取",
       en: { ...en, sub: `${w.drawMonth || ""} · member hasn't claimed yet`, warn: "Member hasn't claimed yet" } });
-    else add("u:" + w.uid, { ...base, sub: `${w.drawMonth || ""} · ${w.status === "claimed" ? "待审核（勾选 = 批准 + 已寄出）" : "待发货"}`, can: true,
-      en: { ...en, sub: `${w.drawMonth || ""} · ${w.status === "claimed" ? "to review (tick = approve + shipped)" : "to ship"}` } });
+    else add("u:" + w.uid, { ...base, sub: `${w.drawMonth || ""} · ${w.status === "claimed" ? "待审核（勾选 = 批准 + 已寄出）" : "待发货"}${pin}`, can: true,
+      en: { ...en, sub: `${w.drawMonth || ""} · ${w.status === "claimed" ? "to review (tick = approve + shipped)" : "to ship"}${pinEn}` } });
   }
   for (const r of await byStatus(db, "redemptions", ["pending", "approved"])) {
     if (!r.uid || r.kind !== "gift" || r.newMember === true) continue;
@@ -242,7 +247,7 @@ function parcel(o, buyer, pend, names, done, undone = null) {
   const items = [], seen = new Set();
   keys.forEach(k => (pend.by.get(k) || []).forEach(it => {
     // 迎新礼已确认关联订单：只出现在那一包，扫这位会员的其他包裹不会出现
-    if ((it.kind === "nm" || it.kind === "sg") && it.linkedOrder && it.linkedOrder !== o.no) return;   // ✋ 指定订单的小礼物也一样
+    if ((it.kind === "nm" || it.kind === "sg" || it.kind === "prize") && it.linkedOrder && it.linkedOrder !== o.no) return;   // ✋ 指定订单的小礼物、📌 中奖奖品也一样
     if (!seen.has(it.id)) { seen.add(it.id); items.push(it); }
   }));
   return {
@@ -390,6 +395,8 @@ async function shipOne(db, ctx, who, orderNo, it, txBase, ship = {}) {
       if (w.status === "shipped" || w.status === "completed") return "already";
       if (!["claimed", "approved"].includes(w.status)) fail("pk/state", "会员还没领取这个奖品");
       if (w.delivery === "separate") fail("pk/state", "这个奖品是单独寄出");
+      if (w.hold === true) fail("pk/state", "店主暂停寄出这个奖品");
+      if (typeof w.linkedOrder === "string" && w.linkedOrder && w.linkedOrder !== orderNo) fail("pk/wrong-order", `这个奖品指定放进 #${w.linkedOrder}`);
       const upd = { status: "shipped", shippedAt: at, shipping };
       if (w.status === "claimed") upd.approvedAt = at;
       tx.update(ref, upd);
