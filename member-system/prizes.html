@@ -142,8 +142,60 @@
     .pz-row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pz-row .t small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pz-row .r { text-align: right; flex-shrink: 0; font-size: .72rem; color: var(--muted); }
+    /* 🔗 合并寄出：同一个包裹在左边列表排在一起，紫色框框起来（2026-12-03） */
+    .pz-bgroup { margin: 8px; border: 1px solid #c4b5fd; border-radius: 12px; background: #faf5ff; overflow: hidden; }
+    .pz-bhead { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #f3e8ff; border-bottom: 1px solid #ddd6fe; }
+    .pz-bhead .bico { width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #e9d5ff; font-size: 1.1rem; flex: none; }
+    .pz-bhead .bt { flex: 1; min-width: 0; }
+    .pz-bhead b { display: block; font-size: .86rem; color: #6d28d9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pz-bhead small { display: block; font-size: .72rem; color: var(--muted); }
+    .pz-bhead .bcnt { background: #8b5cf6; color: #fff; font-weight: 800; font-size: .75rem; border-radius: 999px; padding: 2px 9px; flex: none; }
+    .pz-row.in-b { padding-left: 14px; border-bottom-color: #ede9fe; }
+    .pz-row.in-b:last-child { border-bottom: 0; }
+    .pz-row.in-b .pthumb { width: 32px; height: 32px; }
+    :root[data-theme="dark"] .pz-bgroup { border-color: rgba(167,139,250,.45); background: rgba(139,92,246,.07); }
+    :root[data-theme="dark"] .pz-bhead { background: rgba(139,92,246,.16); border-bottom-color: rgba(167,139,250,.3); }
+    :root[data-theme="dark"] .pz-bhead .bico { background: rgba(139,92,246,.3); }
+    :root[data-theme="dark"] .pz-bhead b { color: #e9d5ff; }
+    :root[data-theme="dark"] .pz-row.in-b { border-bottom-color: rgba(167,139,250,.18); }
     .pz-detail .item { margin: 0; }
     .pz-back { display: none; }
+    /* 🔎 列表工具列：快速筛选 + 放大镜（点了才往左滑出搜索框） */
+    .pz-tools { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+    .pz-flt { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+    .pz-flt button { border: 1px solid var(--line); background: var(--card); color: var(--text2); border-radius: 999px; padding: 5px 12px; font-size: .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .pz-flt button .n { opacity: .6; font-weight: 700; margin-left: 2px; }
+    .pz-flt button.on { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
+    .pz-flt button.on .n { opacity: .85; }
+    .pz-search { display: flex; align-items: center; margin-left: auto; border: 1px solid var(--line); background: var(--card); border-radius: 999px; overflow: hidden; }
+    .pz-search input { width: 0; padding: 0; border: 0; margin: 0; background: transparent; opacity: 0; transition: width .25s ease, padding .25s ease, opacity .2s; box-shadow: none !important; }
+    .pz-search.open input { width: 230px; padding: 6px 4px 6px 12px; opacity: 1; }
+    .pz-search.has-q { border-color: #8b5cf6; }
+    .pz-search .sbtn { border: 0; background: transparent; width: 34px; height: 32px; cursor: pointer; font-size: .95rem; flex: none; }
+    @media (max-width: 560px) { .pz-search.open input { width: 150px; } }
+    /* ⏰ 快到期（待领取剩 7 天内）：左边整行橘色细边 + 剩几天 */
+    .pz-row.soon { box-shadow: inset 3px 0 0 #f59e0b; }
+    .pz-row.soon.on { box-shadow: inset 3px 0 0 #db2777; }
+    .pz-row .left { display: inline-block; margin-bottom: 2px; padding: 1px 6px; border-radius: 6px; background: #fef3c7; color: #b45309; font-weight: 700; }
+    .pz-row .left.out { background: #fee2e2; color: #b91c1c; }
+    :root[data-theme="dark"] .pz-row .left { background: rgba(245,158,11,.18); color: #fcd34d; }
+    :root[data-theme="dark"] .pz-row .left.out { background: rgba(239,68,68,.18); color: #fca5a5; }
+    /* 👤 详情顶部资料：分行 + 小标签 */
+    .pz-info { display: grid; gap: 3px; margin-top: 4px; font-size: .84rem; }
+    .pz-info > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+    .pz-info .lb { display: inline-block; font-size: .7rem; font-weight: 700; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 1px 6px; }
+    .pz-info .sub { color: var(--muted); overflow-wrap: anywhere; }
+    /* 🔗 详情里的合并清单：每件一行（小图 + 名字），点了切换到那一件 */
+    .bundle-box .bl { display: grid; gap: 4px; margin-top: 8px; }
+    .bundle-box .bi { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: rgba(255,255,255,.55); cursor: pointer; color: var(--ink); font-size: .84rem; }
+    .bundle-box .bi:hover { border-color: #a78bfa; }
+    .bundle-box .bi.me { border-color: #8b5cf6; background: #f5f3ff; cursor: default; }
+    .bundle-box .bi > * { pointer-events: none; }
+    .bundle-box .bi .pthumb { width: 32px; height: 32px; }
+    .bundle-box .bi .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .bundle-box .bi .rt { flex: none; font-size: .72rem; color: var(--muted); text-align: right; }
+    :root[data-theme="dark"] .bundle-box .bi { background: rgba(255,255,255,.04); }
+    :root[data-theme="dark"] .bundle-box .bi.me { background: rgba(139,92,246,.16); }
     .bundle-box { background: var(--blue-bg); border: 1px solid var(--blue-bg2); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: .86rem; }
     .bundle-box ul { list-style: none; margin: 6px 0 0; }
     .bundle-box li { padding: 3px 0; }
@@ -280,7 +332,18 @@
         <button data-tab="completed">已完成</button>
         <button data-tab="cancelled">已取消</button>
       </div>
-      <input id="search" placeholder="🔍 搜索编号、会员名称、奖品或期数" style="margin-bottom:12px">
+      <div class="pz-tools list-tools">
+        <div class="pz-flt" id="flt">
+          <button type="button" data-f="all" class="on">全部</button>
+          <button type="button" data-f="bundle">🔗 只看合并</button>
+          <button type="button" data-f="separate">🚚 单独包裹</button>
+          <button type="button" data-f="withOrder">📦 随单发送</button>
+        </div>
+        <div class="pz-search" id="searchBox">
+          <input id="search" placeholder="搜索编号、会员、奖品或期数" aria-label="搜索">
+          <button type="button" class="sbtn" id="searchBtn" title="搜索编号、会员名称、奖品或期数">🔍</button>
+        </div>
+      </div>
       <div class="pz-split" id="split">
         <div class="pz-list" id="rows"><p class="empty">载入中…</p></div>
         <div class="pz-detail">
@@ -920,7 +983,27 @@
       document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
       renderList();
     });
-    $("search").addEventListener("input", () => renderList());
+    $("search").addEventListener("input", () => { $("searchBox").classList.toggle("has-q", !!$("search").value.trim()); renderList(); });
+    // 🔍 放大镜：点了才往左滑出搜索框；再点（或按 Esc）收起并清空
+    $("searchBtn").addEventListener("click", () => {
+      const box = $("searchBox");
+      if (box.classList.contains("open")) {
+        box.classList.remove("open", "has-q");
+        if ($("search").value) { $("search").value = ""; renderList(); }
+      } else { box.classList.add("open"); setTimeout(() => $("search").focus(), 50); }
+    });
+    $("search").addEventListener("keydown", e => { if (e.key === "Escape") $("searchBtn").click(); });
+    $("search").addEventListener("blur", () => { if (!$("search").value.trim()) $("searchBox").classList.remove("open"); });
+    // 快速筛选：全部 / 只看合并 / 单独包裹 / 随单发送
+    let flt = "all";
+    const fltOk = w => flt === "all" || (flt === "bundle" ? groupOf(w).length > 1 : w.delivery === flt);
+    $("flt").addEventListener("click", e => {
+      const b = e.target.closest("button[data-f]");
+      if (!b) return;
+      flt = b.dataset.f;
+      $("flt").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      renderList();
+    });
 
     function addrEditHTML(w) {
       const a = w.address || {};
@@ -1009,7 +1092,9 @@
       const g = groupOf(w);
       if (g.length < 2) return "";
       return `<div class="bundle-box">🔗 <b>合并寄出 · 共 ${g.length} 件</b>（发货、运单号、改配送方式、审核会一起处理）
-        <ul>${g.map(x => `<li>${x.id === w.id ? "👉 " : "• "}${esc(x.prizeName)} · ${ST[x.status] || x.status}${x.drawMonth ? " · " + esc(x.drawMonth) : ""} <code>${redeemCode(x.id)}</code></li>`).join("")}</ul>
+        <div class="bl">${g.map(x => `<button type="button" class="bi${x.id === w.id ? " me" : ""}" ${x.id === w.id ? "" : `data-go="${esc(x.id)}" title="切换到这一件"`}>
+          ${thumbHTML(x.prizeImage)}<span class="nm">${x.id === w.id ? "👉 " : ""}${esc(x.prizeName)}</span>
+          <span class="rt">${ST[x.status] || x.status}<br><code>${redeemCode(x.id)}</code></span></button>`).join("")}</div>
         <div class="actions" style="margin-top:6px"><button class="btn btn-ghost" data-act="unbundle">✂️ 这件拆开，单独处理</button></div></div>`;
     }
 
@@ -1165,22 +1250,49 @@
         ? wins.filter(w => w.id.toLowerCase().startsWith(q) || (w.prizeName || "").toLowerCase().includes(q)
             || (w.drawMonth || "").toLowerCase().includes(q) || ((members[w.uid] || {}).name || "").toLowerCase().includes(q))
         : wins.filter(w => w.status === tab);
+      // 筛选按钮上的数字（目前分页 / 搜索结果里各有几件）
+      const fc = { all: list.length, bundle: 0, separate: 0, withOrder: 0 };
+      list.forEach(w => { if (groupOf(w).length > 1) fc.bundle++; fc[w.delivery === "separate" ? "separate" : "withOrder"]++; });
+      $("flt").querySelectorAll("button").forEach(b => {
+        b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + ` <span class="n">${fc[b.dataset.f]}</span>`;
+      });
+      list = list.filter(fltOk);
       const at = w => toDate(w.completedAt) || toDate(w.shippedAt) || toDate(w.approvedAt) || toDate(w.claimedAt) || toDate(w.createdAt) || 0;
       list.sort((a, b) => ["claimed", "approved"].includes(tab) ? at(a) - at(b) : at(b) - at(a));
       list = list.slice(0, 150);
 
       // 左边：精简列表；右边：选中那一笔的完整资料和操作
+      // 🔗 同一个包裹（同组、同会员）排在一起：位置跟着组里排最前面的那一件
+      const groups = [], seenG = new Set();
+      list.forEach(w => {
+        if (seenG.has(w.id)) return;
+        const g = w.bundleId ? list.filter(x => x.bundleId === w.bundleId && x.uid === w.uid) : [w];
+        g.forEach(x => seenG.add(x.id));
+        groups.push(g);
+      });
+      list = groups.flat();
       if (!list.some(w => w.id === selId)) selId = list[0] ? list[0].id : "";
-      $("rows").innerHTML = list.length ? list.map(w => {
+      const rowHTML = (w, inB) => {
         const m = members[w.uid] || {};
         const end = w.status === "unclaimed" ? deadlineOf(w) : null;
-        const soon = end && (end - Date.now()) / 86400000 <= 7;
-        return `<button type="button" class="pz-row${w.id === selId ? " on" : ""}" data-sel="${esc(w.id)}">
+        const days = end ? Math.ceil((end - Date.now()) / 86400000) : null;
+        const soon = days !== null && days <= 7;
+        return `<button type="button" class="pz-row${w.id === selId ? " on" : ""}${inB ? " in-b" : ""}${soon ? " soon" : ""}" data-sel="${esc(w.id)}">
           ${thumbHTML(w.prizeImage)}
-          <span class="t"><b>${esc(w.prizeName)}</b><small>${esc(m.name || "(资料不存在)")}${w.drawMonth ? " · " + esc(w.drawMonth) : ""}</small></span>
-          <span class="r"><span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span><br>
-            ${w.bundleId ? "🔗 " : ""}${soon ? "⚠️ " : ""}${w.delivery === "separate" ? "🚚" : "📦"} ${redeemCode(w.id)}</span>
+          <span class="t"><b>${esc(w.prizeName)}</b><small>${inB ? "" : esc(m.name || "(资料不存在)") + (w.drawMonth ? " · " : "")}${w.drawMonth ? esc(w.drawMonth) : ""}</small></span>
+          <span class="r">${soon ? `<span class="left${days <= 0 ? " out" : ""}">⏰ ${days > 0 ? "剩 " + days + " 天" : "已过期"}</span><br>` : ""}<span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span><br>
+            ${w.bundleId && !inB ? "🔗 " : ""}${w.delivery === "separate" ? "🚚" : "📦"} ${redeemCode(w.id)}</span>
         </button>`;
+      };
+      $("rows").innerHTML = list.length ? groups.map(g => {
+        if (g.length < 2) return rowHTML(g[0], false);
+        const w = g[0], m = members[w.uid] || {};
+        const sts = [...new Set(g.map(x => ST[x.status] || x.status))].join(" / ");
+        const dlvs = [...new Set(g.map(x => x.delivery === "separate" ? "🚚 单独包裹" : "📦 随单发送"))].join(" / ");
+        return `<div class="pz-bgroup"><div class="pz-bhead"><span class="bico">🔗</span>
+            <span class="bt"><b>${esc(m.name || "(资料不存在)")} · 同一个包裹 ${g.length} 件</b><small>${dlvs} · ${esc(sts)}${groupOf(w).length > g.length ? ` · 这一组共 ${groupOf(w).length} 件` : " · 一起发货"}</small></span>
+            <span class="bcnt">${g.length}</span></div>
+          ${g.map(x => rowHTML(x, true)).join("")}</div>`;
       }).join("") : `<p class="empty">${q ? "找不到符合的记录" : "没有记录"}</p>`;
       const sel = list.filter(w => w.id === selId);
       $("panel").innerHTML = sel.length ? sel.map(w => {
@@ -1225,8 +1337,10 @@
                 <div style="min-width:0">
                   <div class="item-title">${esc(w.prizeName)} <span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span>
                     <span class="tag tag-blue">${DLV[w.delivery] || ""}</span></div>
-                  <div class="meta"><a href="member.html?uid=${encodeURIComponent(w.uid)}">${esc(m.name || "(资料不存在)")}</a> · ${esc(m.email || "")}
-                    ${w.drawMonth ? " · 🏆 " + esc(w.drawMonth) : ""}${w.winnerName ? " · 名单：" + esc(w.winnerName) : ""}${w.orderNo ? ` · <code>${esc(w.orderNo)}</code>` : ""}</div>
+                  <div class="pz-info">
+                    <div><span class="lb">👤 会员</span><a href="member.html?uid=${encodeURIComponent(w.uid)}">${esc(m.name || "(资料不存在)")}</a>${m.email ? `<span class="sub">${esc(m.email)}</span>` : ""}</div>
+                    ${w.drawMonth || w.winnerName || w.orderNo ? `<div><span class="lb">🏆 中奖</span>${w.drawMonth ? esc(w.drawMonth) : ""}${w.winnerName ? `<span class="sub">名单：${esc(w.winnerName)}</span>` : ""}${w.orderNo ? `<code>${esc(w.orderNo)}</code>` : ""}</div>` : ""}
+                  </div>
                   <div class="meta">添加 ${fmtDate(toDate(w.createdAt), true)}${w.claimedAt ? " · 领取 " + fmtDate(toDate(w.claimedAt), true) : ""}${w.note ? " · 留言：" + noteBadge(w.note, w.noteI18n) : ""}</div>
                 </div>
               </div>
@@ -1247,6 +1361,20 @@
       if (window.matchMedia("(max-width: 899px)").matches) window.scrollTo({ top: $("split").offsetTop - 70, behavior: "smooth" });
     });
     $("backBtn").addEventListener("click", () => $("split").classList.remove("show-detail"));
+    // 🔗 详情里的合并清单：点一件就切换过去（在别的分页就跟着换分页）
+    $("panel").addEventListener("click", e => {
+      const b = e.target.closest("[data-go]");
+      if (!b) return;
+      const x = wins.find(v => v.id === b.dataset.go);
+      if (!x) return;
+      if (!$("search").value.trim() && x.status !== tab) {
+        tab = x.status;
+        document.querySelectorAll("#tabs button").forEach(v => v.classList.toggle("active", v.dataset.tab === tab));
+      }
+      if (!fltOk(x)) { flt = "all"; $("flt").querySelectorAll("button").forEach(v => v.classList.toggle("on", v.dataset.f === "all")); }
+      selId = x.id;
+      renderList();
+    });
     bindShipEvents($("panel"));
     $("panel").addEventListener("change", e => {
       const r = e.target.closest('.inline-box[data-mode="cancel"] input[type="radio"]');
