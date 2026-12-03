@@ -775,7 +775,7 @@
     // 单号：后四位加大加粗（打包时一般对最后四位）
     const noHtml = no => { const s = String(no || ""); return esc(s.slice(0, -4)) + `<b class="t4">${esc(s.slice(-4))}</b>`; };
     // ✋ 店主指定订单的小礼物也固定在那一包（显示照一般东西，不用迎新礼的「放不了」）
-    const pinnedAny = i => pinned(i) || (i.kind === "sg" && !!i.linkedOrder);
+    const pinnedAny = i => pinned(i) || ((i.kind === "sg" || i.kind === "prize") && !!i.linkedOrder);   // 📌 指定订单的小礼物 / 中奖奖品
     const freeLeft = p => canLeft(p).filter(i => !pinnedAny(i));
     const pinLeft = p => canLeft(p).filter(pinnedAny);
     const warns = p => left(p).filter(i => !i.can);
