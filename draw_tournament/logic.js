@@ -334,10 +334,14 @@
     let nameCol = 0, orderCol = 1, start = 0;
     if (rows.length) {
       const h = rows[0].map(x => x.toLowerCase());
-      const ni = h.findIndex(x => /买家姓名|买家|姓名|^name$|buyer|username/.test(x));
+      // 先认表头「刚好」是买家姓名 / 订单编号的栏（旁边加了「手动单号」之类的栏也不会抓错），找不到才用模糊比对
+      const exact = re => h.findIndex(x => re.test(x.trim()));
+      let ni = exact(/^(买家姓名|买家|姓名|name|buyer|buyer name|username)$/);
+      if (ni === -1) ni = h.findIndex(x => /买家姓名|买家|姓名|^name$|buyer|username/.test(x));
       if (ni !== -1) {
         nameCol = ni; start = 1;
-        let oi = h.findIndex(x => /订单号|单号|order\s*(no|id|number|sn)|^order$/.test(x));
+        let oi = exact(/^(订单编号|订单号|订单|单号|order\s*(no|id|number|sn)\.?|order)$/);
+        if (oi === -1) oi = h.findIndex(x => /订单号|单号|order\s*(no|id|number|sn)|^order$/.test(x));
         if (oi === -1) oi = h.findIndex(x => /订单|order/.test(x));
         if (oi !== -1) orderCol = oi;
       }

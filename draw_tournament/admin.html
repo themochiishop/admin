@@ -13,8 +13,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="logic.js?v=16"></script>
-  <script src="i18n.js?v=12"></script>
+  <script src="logic.js?v=17"></script>
+  <script src="i18n.js?v=13"></script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -228,6 +228,8 @@
         </div>
         <button id="testModeBtn" onclick="toggleTestMode()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-fuchsia-300 text-xs font-bold rounded border border-slate-600 transition shadow" title="测试场：观众完全看不到">🧪 测试场</button>
         <button onclick="openRecordsModal()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold rounded border border-slate-600 transition shadow" title="开奖记录、备份与历史存档">📋 记录</button>
+        <button id="publicStatePill" onclick="togglePublicVisible()" class="px-2.5 py-1 text-xs font-bold rounded border transition shadow whitespace-nowrap" title="点一下切换前台公开 / 关闭">…</button>
+        <button onclick="openPublicBoard()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold rounded border border-slate-600 transition shadow whitespace-nowrap" title="在新分页打开前台大屏">🖥️ 查看前台</button>
         <button id="claimsBtn" onclick="window.open('claims.html', '_blank')" class="hidden px-2.5 py-1 bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold rounded border border-sky-500 transition shadow" title="得奖者联系与寄送进度（独立页面，也可从控制台首页进入）">🎁 领奖</button>
         <button id="exportPdfBtn" onclick="exportResultsToPDF()" class="hidden px-3 py-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded transition shadow-lg animate-pulse flex items-center space-x-1">
           <span>📄</span><span>Export PDF</span>
@@ -654,7 +656,8 @@
       const badge = document.getElementById('adminUserBadge');
       if (await isAllowedAdmin(user)) {
         gate.classList.add('hidden');
-        badge.innerText = '👤 ' + user.email + ' · 退出';
+        badge.innerText = '👤 ' + String(user.email || '').split('@')[0] + ' · 退出';
+        badge.title = user.email + ' · 点击退出登录';
         badge.classList.remove('hidden');
         if (!__adminListenersStarted) { __adminListenersStarted = true; startAdminListeners(); }
         return;
@@ -790,6 +793,7 @@
           updatePickRandomBtnState();
           updateRefreshBtnState();
           updatePickRandomBtnLabel();
+          renderPublicStatePill();
         }
     }
 
@@ -882,8 +886,8 @@
         return { step: 3, icon: '🎯', meta, title: '输入 Shopee 最高票的号码', detail: `点右边的号码（也可以点下面 POLL 区的 #1 ~ #${n}）${lockNote}`, html: nums, extra: `<button class="sb-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>` };
       }
       if (f.openedAt) return { step: 2, icon: '⏳', meta, title: `观众投票中… <span id="sbTimer" style="font-family:monospace;color:#7dd3fc"></span>`, detail: `在 Shopee 结束投票后，回来按右边${lockNote}`, btn: '⏹ 投票已结束', act: 'sbVoteClosed()' };
-      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个选项`, detail: `${groupsN > 1 ? `<b>每组 ${n} 人</b>（${groupsN} 组共 ${n * groupsN} 人）· ` : ''}选项填 <b>${opts}</b>${groupsN > 1 ? ` · ${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''} · 开好后回来按右边${lockNote}`,
-        btn: `✅ 已开好 ${n} 个选项`, act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
+      return { step: 1, icon: '📱', meta, title: `去 Shopee 开投票：${n} 个投票选项`, detail: `${groupsN > 1 ? `<b>每组 ${n} 人</b>（${groupsN} 组共 ${n * groupsN} 人）· ` : ''}选项填 <b>${opts}</b>${groupsN > 1 ? ` · ${DrawLogic.GROUP_LETTERS.slice(0, groupsN).split('').join('/')} ${groupsN} 组共用同一个投票` : ''} · 开好后回来按右边${lockNote}`,
+        btn: `✅ 已开好 ${n} 个投票选项`, act: 'sbVoteOpened()', extra: `<div class="text-[11px] text-slate-400 mt-1">跳过：直接点票选号也可以 · ${redo}</div>` };
     }
 
     function renderLiveStepBar(force) {
@@ -999,14 +1003,14 @@
             `<div class="pm-note">${k > 1 ? `揭晓时每组各自随机分号码，同一个号码在 ${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} 组各命中一人` : '揭晓时才随机分号码'}</div>${lock}`,
             `<div style="display:flex;gap:8px">${Array.from({ length: n }, (_, i) => `<button class="pm-btn pm-num" onclick="setTriggerNumber(${i + 1})">#${i + 1}</button>`).join('')}</div><button class="pm-link" onclick="sbBackToVoting()">投票还没结束？返回上一步</button>`);
         } else if (step === 2) {
-          main = pmMain('⏳', `观众投票中 · 已开 <span class="pm-timer"></span>`, `Shopee 投票：<em>${n} 个选项</em>（1~${n}）`,
+          main = pmMain('⏳', `观众投票中 · 已开 <span class="pm-timer"></span>`, `Shopee 投票：<em>${n} 个投票选项</em>（1~${n}）`,
             `<div class="pm-note">在 Shopee 结束投票后，回来按右边</div>${lock}`,
             `<button class="pm-btn" onclick="sbVoteClosed()">⏹ 投票已结束</button>`);
         } else {
           const opts = Array.from({ length: n }, (_, i) => `<span class="pm-opt">${i + 1}</span>`).join('');
-          main = pmMain('📱', '去 SHOPEE 开投票', `每组 <em>${n} 人</em> → 开 <em>${n} 个选项</em>`,
+          main = pmMain('📱', '去 SHOPEE 开投票', `每组 <em>${n} 人</em> → 开 <em>${n} 个投票选项</em>`,
             `<div>${opts}</div>${k > 1 ? `<div class="pm-warn">⚠️ 这次是 ${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} ${k} 组，<b>每组 ${n} 人</b>（共 ${n * k} 人）· ${k} 组共用同一个投票</div>` : ''}${lock}`,
-            `<button class="pm-btn" onclick="sbVoteOpened()">✅ 已开好 ${n} 个选项</button><button class="pm-link" onclick="pickRandomGroup()">名单要重抽？</button>`);
+            `<button class="pm-btn" onclick="sbVoteOpened()">✅ 已开好 ${n} 个投票选项</button><button class="pm-link" onclick="pickRandomGroup()">名单要重抽？</button>`);
         }
         return { step, poll: state.currentPollNumber, chip: k > 1 ? `${k} 组同号 · 每组 ${n} 人` : `每组 ${n} 人`, stage: PM_STAGE_TEXT[stage] || '', main, groups: gHtml,
           pill: `▶ 回到 POLL #${state.currentPollNumber} · ${'①②③④⑤'[step]} ${SB_STEPS[step]}${step === 2 ? ' <span class="pm-time pm-timer"></span>' : ''}` };
@@ -1075,7 +1079,7 @@
         <div style="color:#e2e8f0;font-size:14px;margin-top:10px;line-height:1.75">
           这次的结果会取消：<br>· ${winners} 的${isNormal ? '晋级' : word.replace(/^得/, '')}<br>· 其他 ${Math.max(0, total - logs.length)} 位的${isNormal ? '淘汰' : '结果（回名单池）'}<br><br>
           同样 <b>${total} 位</b>${k > 1 ? `（${DrawLogic.GROUP_LETTERS.slice(0, k).split('').join('、')} ${k} 组，每组 ${n} 人）` : ''}回到<b style="color:#fbbf24">投票前</b>，号码清空，改用 <b style="color:#fbbf24">POLL #${(state.pollCount || 0) + 1}</b> 重新投票。<br>
-          请在 Shopee <b style="color:#fbbf24">重新开投票：${n} 个选项（${opts}）</b>。<br>
+          请在 Shopee <b style="color:#fbbf24">重新开投票：${n} 个投票选项（${opts}）</b>。<br>
           <span style="color:#94a3b8;font-size:12px">开奖记录会留下一条「撤销 POLL #${u.poll}」。</span></div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px">
           <button onclick="closeUndoConfirm()" style="padding:10px 20px;border-radius:10px;font-weight:700;background:#334155;color:#e2e8f0">取消</button>
@@ -2206,6 +2210,34 @@
       updatePickRandomBtnState();
     }
     
+
+    // ===== 🟢/🔴 前台公开状态（点一下切换）+ 🖥️ 查看前台 =====
+    function publicBoardUrl() { return IS_TEST ? TEST_BOARD_URL : 'https://www.themochiishop.com/live-draw/'; }
+    function openPublicBoard() { window.open(publicBoardUrl(), '_blank', 'noopener'); }
+    function renderPublicStatePill() {
+      const b = document.getElementById('publicStatePill');
+      if (!b) return;
+      const on = state.isPublicVisible !== false;
+      b.textContent = on ? '🟢 前台开启中' : '🔴 前台关闭中';
+      b.className = 'px-2.5 py-1 text-xs font-bold rounded border transition shadow whitespace-nowrap ' +
+        (on ? 'bg-emerald-900/60 hover:bg-emerald-800 text-emerald-300 border-emerald-500/60' : 'bg-rose-900/60 hover:bg-rose-800 text-rose-300 border-rose-500/60');
+    }
+    function togglePublicVisible() {
+      const on = state.isPublicVisible !== false;
+      const where = IS_TEST ? '（测试场）' : '';
+      if (!confirm(on ? `🔴 确定要关闭前台${where}吗？\n\n观众会看到「更新中」，看不到名单和结果。` : `🟢 确定要开启前台${where}吗？\n\n观众马上就能看到名单和结果。`)) return;
+      // 只改这一格（不碰其他数据，也不会和前台揭晓互相覆盖）
+      db.ref(PATHS.state).transaction((cur) => {
+        if (!cur) return;
+        cur.isPublicVisible = !on;
+        cur.rev = (cur.rev || 0) + 1;
+        return cur;
+      }, (error, committed, snap) => {
+        if (error) { reportWriteError(error); return; }
+        if (snap) applyServerState(snap.val());
+      });
+    }
+
     // ★ 比对版本号写入：只有服务器上的数据还是我们看到的那一版才写入；
     //   如果前台刚好揭晓/改动过（版本号变了），这次写入会放弃，并同步最新数据，不会覆盖前台的结果。
     function saveState() {
@@ -2224,7 +2256,7 @@
         }
       });
       updateStats(); renderAdminView(); checkAndTogglePdfExportBtn(); updateRefreshBtnState(); updateClaimsBtn();
-      updatePickRandomBtnState();
+      updatePickRandomBtnState(); renderPublicStatePill();
     }
     
     function updateStats() {
@@ -2386,7 +2418,7 @@
       const doReset = () => db.ref(PATHS.state).transaction((currentData) => ({
         rev: ((currentData && currentData.rev) || 0) + 1,
         customAdminTitle: state.customAdminTitle || '', customPublicTitle: state.customPublicTitle || '',
-        isPublicVisible: true, pollCount: 0, currentPollNumber: 0, currentPollFinished: false, pkStage: 'voting', triggerNumber: null,
+        isPublicVisible: !(currentData && currentData.isPublicVisible === false), pollCount: 0, currentPollNumber: 0, currentPollFinished: false, pkStage: 'voting', triggerNumber: null,
         drawRoundIndex: 0, activeGroupMembers: [], activeGroupIds: [], passHistory: [], settled: false, isDrawingScramble: false, pkLocked: false,
         antiCheatVoucherHash: null, pollGroupHistory: {}, drawLog: [], tournamentId: DrawLogic.fmtTime(Date.now()).replace(/[-: ]/g, '').slice(0, 14),
         pdfConfig: state.pdfConfig || {}, modeConfig: state.modeConfig || {},
