@@ -645,3 +645,34 @@ test("📥 新人卡补登：已加入但没有放卡记录 → 列出、补登�
   // 总览（summary）不算补登清单
   assert.deepEqual((await pk.pkCardStats(db, PACKER, { from: T0 - 30 * DAY, to: T0, summary: true })).extra, []);
 });
+
+test("🏆 中奖奖品：📌 指定订单只在那一包；⏸️ 暂停寄出只提醒、不能勾", async () => {
+  const db = fakeDb({
+    ...SEED(),
+    "orders/2611190000007": { username: "aqmar", platform: "shopee", uid: "u1", orderTime: ts(T0 - DAY) },
+    "prizeWins/w1": { uid: "u1", prizeName: "手链", status: "approved", delivery: "withOrder", drawMonth: "2026年10月", linkedOrder: "2611190000007" },
+    "prizeWins/w5": { uid: "u1", prizeName: "公仔", status: "claimed", delivery: "withOrder", hold: true },
+  });
+  const look = async no => (await pk.pkLookup(db, PACKER, { orderNo: no })).parcel.items;
+  const a1 = await look("2611190000001"), a7 = await look("2611190000007");
+  assert.equal(a1.some(i => i.id === "w1"), false);                          // 指定 #007：别包不出现
+  const w1 = a7.find(i => i.id === "w1");
+  assert.ok(w1); assert.equal(w1.linkedOrder, "2611190000007"); assert.equal(w1.can, true); assert.ok(w1.sub.includes("📌"));
+  const w5 = a1.find(i => i.id === "w5");                                     // 暂停：每一包都提醒，但不能勾
+  assert.ok(w5); assert.equal(w5.can, false); assert.ok(w5.warn.includes("暂停")); assert.ok(w5.en.warn);
+  // 寄错包裹、暂停的都会挡；对的包裹可以
+  const r1 = await pk.pkShip(db, PACKER, { orderNo: "2611190000001", items: [{ kind: "prize", id: "w1" }], txId: "tx_pin00001" });
+  assert.equal(r1.results[0].ok, false);
+  assert.equal(db.data.get("prizeWins/w1").status, "approved");
+  const r2 = await pk.pkShip(db, PACKER, { orderNo: "2611190000001", items: [{ kind: "prize", id: "w5" }], txId: "tx_pin00002" });
+  assert.equal(r2.results[0].ok, false);
+  assert.equal(db.data.get("prizeWins/w5").status, "claimed");
+  const r3 = await pk.pkShip(db, PACKER, { orderNo: "2611190000007", items: [{ kind: "prize", id: "w1" }], txId: "tx_pin00003" });
+  assert.equal(r3.results[0].ok, true);
+  assert.equal(db.data.get("prizeWins/w1").status, "shipped");
+  assert.equal(db.data.get("prizeWins/w1").shipping.orderNo, "2611190000007");
+  // 继续寄出（hold 拿掉）就可以勾
+  db.data.set("prizeWins/w5", { ...db.data.get("prizeWins/w5"), hold: false });
+  const r4 = await pk.pkShip(db, PACKER, { orderNo: "2611190000001", items: [{ kind: "prize", id: "w5" }], txId: "tx_pin00004" });
+  assert.equal(r4.results[0].ok, true);
+});
