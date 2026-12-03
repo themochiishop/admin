@@ -349,13 +349,13 @@ Your prize is now in your Mochii Member Club. Please log in and claim it before 
 {link}`,
       guest: `Hai {nama}! 🎉 Tahniah, pesanan anda {pesanan} menang dalam cabutan bertuah Mochii!
 
-Hadiah hanya boleh dituntut melalui Mochii Member Club. Sila daftar sebagai ahli (percuma), atau log masuk jika sudah ahli, kemudian ikat nombor pesanan di atas sebelum *{tarikh}*. Selepas itu mesej kami dan kami akan masukkan hadiah ke akaun anda 🎁
-{link}
+Hadiah hanya boleh dituntut melalui Mochii Member Club. Sila daftar sebagai ahli (percuma), atau log masuk jika sudah ahli, kemudian ikat nombor pesanan di atas sebelum {tarikh}. Selepas itu mesej kami dan kami akan masukkan hadiah ke akaun anda 🎁
+(Cari "The Mochii Shop" di Google dan tekan "Club")
 
 Hi {nama}! 🎉 Congratulations, your order {pesanan} won in the Mochii lucky draw!
 
-Prizes can only be claimed through the Mochii Member Club. Please sign up (it's free), or log in if you're already a member, and link the order number above before *{tarikh}*. Then message us and we'll add the prize to your account 🎁
-{link}`,
+Prizes can only be claimed through the Mochii Member Club. Please sign up (it's free), or log in if you're already a member, and link the order number above before {tarikh}. Then message us and we'll add the prize to your account 🎁
+(Search "The Mochii Shop" on Google and tap "Club")`,
     };
     const TPL_KEY = "claimMsgTpl";
     function tpl() {
@@ -460,7 +460,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
         nama: x.name || "",
         pesanan: nos.join(", "),
         tarikh: fmtD(plus(isNaN(start) ? new Date() : start, CLAIM_DAYS)),
-        link: CLUB,
+        link: "",   // Shopee / TikTok 聊天不能放连结
       });
       try { await navigator.clipboard.writeText(text); }
       catch (e) { prompt("请手动复制：", text); }
@@ -475,9 +475,9 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
       box.className = "fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4";
       box.innerHTML = `<div class="w-full max-w-3xl max-h-[92vh] overflow-auto rounded-xl bg-slate-800 border border-slate-600 p-4 space-y-3">
         <div class="flex items-center gap-2"><b class="text-sky-300">⚙️ 通知讯息（马来文 + 英文）</b><span class="ml-auto text-[11px] text-slate-400">存在这台设备</span></div>
-        <p class="text-xs text-slate-400">会自动换成资料：<code>{nama}</code> 名字　<code>{hadiah}</code> 奖品清单（会员）　<code>{pesanan}</code> 订单号（非会员）　<code>{tarikh}</code> 期限　<code>{link}</code> 俱乐部连结。WhatsApp 里 *文字* 会变粗体。</p>
+        <p class="text-xs text-slate-400">会自动换成资料：<code>{nama}</code> 名字　<code>{hadiah}</code> 奖品清单（会员）　<code>{pesanan}</code> 订单号（非会员）　<code>{tarikh}</code> 期限　<code>{link}</code> 俱乐部连结（只有会员的 WhatsApp 讯息会放；Shopee / TikTok 不能放连结）。WhatsApp 里 *文字* 会变粗体。</p>
         <label class="block text-xs text-slate-300">📲 会员：奖品已发放，请去领取<textarea id="tplMember" rows="12" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-slate-100"></textarea></label>
-        <label class="block text-xs text-slate-300">📋 找不到会员：请注册 / 绑定订单（贴到 Shopee / TikTok 聊天）<textarea id="tplGuest" rows="12" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-slate-100"></textarea></label>
+        <label class="block text-xs text-slate-300">📋 找不到会员：请注册 / 绑定订单（贴到 Shopee / TikTok 聊天，不能放连结，*粗体* 也没有作用）<textarea id="tplGuest" rows="12" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-slate-100"></textarea></label>
         <div class="flex flex-wrap gap-2 justify-end">
           <button data-a="reset" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded">↩️ 恢复默认</button>
           <button data-a="close" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded">取消</button>
