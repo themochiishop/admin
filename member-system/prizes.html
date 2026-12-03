@@ -160,6 +160,39 @@
     :root[data-theme="dark"] .pz-row.in-b { border-bottom-color: rgba(167,139,250,.18); }
     .pz-detail .item { margin: 0; }
     .pz-back { display: none; }
+    /* ⚙️ 进阶操作（平常收起来） */
+    .pz-adv { margin-top: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+    .pz-adv > summary { list-style: none; cursor: pointer; padding: 9px 12px; font-size: .86rem; font-weight: 700; color: var(--text2); display: flex; align-items: center; gap: 6px; }
+    .pz-adv > summary::-webkit-details-marker { display: none; }
+    .pz-adv > summary::after { content: "▾"; margin-left: auto; opacity: .6; }
+    .pz-adv[open] > summary::after { content: "▴"; }
+    .pz-adv[open] > summary { border-bottom: 1px dashed var(--line); }
+    .pz-adv .adv-body { padding: 4px 12px 12px; }
+    .pz-adv .adv-h { font-size: .72rem; font-weight: 700; color: var(--muted); margin: 10px 0 4px; letter-spacing: .03em; }
+    .pz-adv .actions { margin-top: 0; }
+    .pz-adv .btn { font-size: .82rem; }
+    /* 📌 ⏸️ 📝 详情里的提示条 */
+    .pz-flag { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: .85rem; }
+    .pz-flag > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .pz-flag .btn { padding: 4px 10px; font-size: .78rem; flex: none; }
+    .pz-flag small { color: var(--muted); }
+    .pz-flag.hold { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; }
+    .pz-flag.pin { background: #eff6ff; border: 1px solid #93c5fd; color: #1e40af; }
+    .pz-flag.note { background: #fefce8; border: 1px solid #fde047; color: #854d0e; white-space: pre-wrap; }
+    .pz-flag.moved { background: var(--soft); border: 1px solid var(--line); color: var(--text2); }
+    :root[data-theme="dark"] .pz-flag.hold { background: rgba(249,115,22,.12); border-color: rgba(253,186,116,.4); color: #fdba74; }
+    :root[data-theme="dark"] .pz-flag.pin { background: rgba(59,130,246,.12); border-color: rgba(147,197,253,.4); color: #93c5fd; }
+    :root[data-theme="dark"] .pz-flag.note { background: rgba(234,179,8,.1); border-color: rgba(253,224,71,.35); color: #fde68a; }
+    .pz-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    .pz-chips button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 9px; font-size: .78rem; cursor: pointer; font-family: ui-monospace, monospace; }
+    .pz-chips button.on { border-color: #8b5cf6; background: #8b5cf6; color: #fff; }
+    .pz-chips button small { font-family: inherit; opacity: .7; margin-left: 4px; }
+    .pz-hist { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow: auto; font-size: .8rem; }
+    .pz-hist li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .pz-hist li:last-child { border-bottom: 0; }
+    .pz-hist time { color: var(--muted); font-size: .74rem; margin-right: 6px; }
+    .pz-hist .who { color: var(--muted); font-size: .74rem; }
+    .pz-row .flags { letter-spacing: 1px; }
     /* 🔎 列表工具列：快速筛选 + 放大镜（点了才往左滑出搜索框） */
     .pz-tools { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
     .pz-flt { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
@@ -355,9 +388,9 @@
   </div>
 
   <script type="module">
-    import { db } from "./js/firebase-config.js";
+    import { db, auth } from "./js/firebase-config.js";
     import {
-      collection, getDocs, getDoc, doc, addDoc, updateDoc, setDoc, serverTimestamp, deleteField, deleteDoc, writeBatch
+      collection, getDocs, getDoc, doc, addDoc, updateDoc, setDoc, serverTimestamp, deleteField, deleteDoc, writeBatch, query, where
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
@@ -405,6 +438,8 @@
     let adminEmail = "";
     let trackTpl = { ...DEFAULT_TRACK_TPL };
     let members = {};            // uid → 会员资料
+    let pzNotes = {};            // 📝 中奖奖品 id → 最新内部备注 { text, at, byName }（存在 adminLog，会员读不到）
+    let advOpen = false;         // ⚙️ 进阶操作展开着（重新整理画面后保持）
     let bindings = [];           // { uid, platform, username }
     let wins = [];               // prizeWins
     let periods = [], draw = null, drawId = "", drawMonth = "";
@@ -525,8 +560,22 @@
       mS.docs.forEach(d => { members[d.id] = d.data(); });
       bindings = bS.docs.map(d => d.data()).filter(b => b.uid && b.username);
     }
+    // 📝 内部备注：adminLog 里 type = prizeNote，link = prizes.html?go=<id>；同一件取最新一笔（空白 = 清除）
+    async function loadNotes2() {
+      try {
+        const s = await getDocs(query(collection(db, "adminLog"), where("type", "==", "prizeNote")));
+        const m = {};
+        s.docs.forEach(d => {
+          const x = d.data(), id = String(x.link || "").split("go=")[1];
+          if (x.type !== "prizeNote" || !id) return;
+          const at = toDate(x.at) || new Date();
+          if (!m[id] || at > m[id].at) m[id] = { text: String(x.text || ""), at, byName: x.byName || x.by || "" };
+        });
+        pzNotes = m;
+      } catch (e) { console.warn("内部备注", e.message); }
+    }
     async function loadWins() {
-      const s = await getDocs(collection(db, "prizeWins"));
+      const [s] = await Promise.all([getDocs(collection(db, "prizeWins")), loadNotes2()]);
       wins = s.docs.map(d => ({ id: d.id, ...d.data() }));
       // 🎁 领奖追踪的数字：俱乐部已发货 / 已完成的也算已寄出（和控制台一样）
       window.clubShippedOrders = new Set(wins.filter(w => w.status === "shipped" || w.status === "completed")
@@ -1233,6 +1282,143 @@
             <button class="btn btn-ghost" data-act="closeBox">返回</button>
           </div></div>`;
     }
+    // ---------- 📌 ⏸️ 📝 详情顶部提示条 ----------
+    function flagsHTML(w) {
+      const n = pzNotes[w.id], out = [];
+      const open = OPEN_ST.includes(w.status);
+      if (w.hold && open) out.push(`<div class="pz-flag hold">⏸️ <span><b>暂停寄出中</b> · 打包清单会提醒「这次不要放」，也勾不了${toDate(w.holdAt) ? ` · <small>${fmtDate(toDate(w.holdAt), true)} 起</small>` : ""}</span>
+        <button class="btn btn-ghost" data-act="resume">▶️ 继续寄出</button></div>`);
+      if (w.linkedOrder && open) out.push(`<div class="pz-flag pin">📌 <span>指定随 <code>#${esc(w.linkedOrder)}</code> 一起寄出（打包清单只有扫到这张单才会提醒）</span>
+        <button class="btn btn-ghost" data-act="unpin">取消指定</button></div>`);
+      if (n && n.text) out.push(`<div class="pz-flag note">📝 <span><b>内部备注</b>（会员看不到）：${esc(n.text)} <small>— ${esc(n.byName)} · ${fmtDate(n.at, true)}</small></span>
+        <button class="btn btn-ghost" data-act="note">修改</button></div>`);
+      if (w.reassignedFrom) out.push(`<div class="pz-flag moved">👤 <span>原本发给 ${esc((members[w.reassignedFrom] || {}).name || "另一位会员")}，${toDate(w.reassignedAt) ? fmtDate(toDate(w.reassignedAt), true) + " " : ""}改发给现在这位</span></div>`);
+      return out.join("");
+    }
+
+    // ---------- ⚙️ 进阶操作 ----------
+    function advHTML(w) {
+      const open = OPEN_ST.includes(w.status), st = w.status;
+      const B = (act, label, cls = "btn-ghost") => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
+      const sec = (h, btns) => btns.filter(Boolean).length ? `<div class="adv-h">${h}</div><div class="actions">${btns.filter(Boolean).join("")}</div>` : "";
+      const html = [
+        sec("📦 寄送", [
+          open && w.delivery !== "separate" ? B("pin", w.linkedOrder ? "📌 改指定的订单" : "📌 指定随哪一张订单寄") : "",
+          open ? (w.hold ? B("resume", "▶️ 继续寄出") : B("hold", "⏸️ 暂停寄出")) : "",
+          open ? B("switchDlv", `🔁 改为${DLV[w.delivery === "separate" ? "withOrder" : "separate"]}`) : "",
+          open ? mergeBtnHTML(w) : "",
+        ]),
+        sec("🏆 奖品与会员", [
+          st !== "cancelled" ? B("rename", "✏️ 改奖品名称") : "",
+          open ? B("reassign", "👤 改发给另一位会员") : "",
+          st === "unclaimed" || st === "shipped" ? B("remind", "🔔 再通知一次") : "",
+          st !== "cancelled" && st !== "completed" ? B("editNote", "✏️ 修改给会员的留言") : "",
+        ]),
+        sec("🔄 状态", [
+          st === "unclaimed" ? B("extend", `⏰ 延长 ${PRIZE_CLAIM_DAYS} 天`) : "",
+          st === "shipped" ? B("unship", "↩️ 撤回「已发货」") : "",
+          st === "shipped" ? B("complete", "✔ 手动标记完成", "btn-ok") : "",
+          open ? B("cancel", "取消这个中奖", "btn-bad") : "",
+        ]),
+        sec("📋 记录", [B("note", "📝 内部备注"), B("history", "📜 操作记录")]),
+      ].join("");
+      return `<details class="pz-adv"${advOpen ? " open" : ""}><summary>⚙️ 进阶操作 <small style="font-weight:400;color:var(--muted)">（不常用，需要时再打开）</small></summary><div class="adv-body">${html}</div></details>`;
+    }
+    const BOX = (mode, title, inner, okAct, okText, cls = "btn-primary") => `<div class="addr-edit inline-box" data-mode="${mode}"><b>${title}</b>${inner}
+      <div class="actions" style="margin-top:8px">${okAct ? `<button class="btn ${cls}" data-act="${okAct}">${okText}</button>` : ""}<button class="btn btn-ghost" data-act="closeBox">${okAct ? "取消" : "关闭"}</button></div></div>`;
+    const openGroup = w => groupOf(w).filter(x => OPEN_ST.includes(x.status));
+    const normNo = v => String(v || "").replace(/\s/g, "").replace(/^#/, "").toUpperCase();
+
+    // 📌 指定订单：列出这位会员最近的单（没取消的），也可以自己打
+    async function pinBox(item, anchor, w) {
+      openBox(item, anchor, BOX("pin", "📌 指定这件奖品随哪一张订单寄", `<div class="meta" style="margin:4px 0 0">打包清单只有扫到这张单才会提醒放这件；其他包裹不会出现。同一组合并的会一起指定。</div>
+        <div class="pz-chips" data-chips><span class="meta">载入这位会员的订单…</span></div>
+        <label style="margin:4px 0 0">订单号<input class="pin-no" maxlength="40" value="${esc(w.linkedOrder || "")}" placeholder="例如 261203077RXTTO"></label>`, "doPin", "📌 确认指定"));
+      const box = item.querySelector('.inline-box[data-mode="pin"]');
+      let list = [];
+      try {
+        const s = await getDocs(query(collection(db, "orders"), where("uid", "==", w.uid)));
+        list = s.docs.map(d => ({ no: d.id, ...d.data() })).filter(o => !o.cancelled && o.status !== "cancelled")
+          .sort((a, b) => (toDate(b.orderTime) || 0) - (toDate(a.orderTime) || 0)).slice(0, 8);
+      } catch (e) { console.warn("订单", e.message); }
+      if (!box.isConnected) return;
+      box.querySelector("[data-chips]").innerHTML = list.length
+        ? list.map(o => `<button type="button" data-pinno="${esc(o.no)}"${o.no === w.linkedOrder ? ' class="on"' : ""}>${esc(o.no)}<small>${toDate(o.orderTime) ? fmtDate(toDate(o.orderTime)) : ""}</small></button>`).join("")
+        : `<span class="meta">找不到这位会员已绑定的订单，可以直接打订单号</span>`;
+    }
+    async function doPin(item, w) {
+      const box = item.querySelector('.inline-box[data-mode="pin"]');
+      const no = normNo(box.querySelector(".pin-no").value);
+      if (!no) { alert("请选或输入订单号"); return; }
+      let o = null;
+      try { const s = await getDoc(doc(db, "orders", no)); o = s.exists() ? s.data() : null; } catch (e) {}
+      if (!o && !confirm(`找不到订单 #${no}（可能还没同步进系统）。还是要指定？`)) return;
+      if (o && o.uid && o.uid !== w.uid && !confirm(`订单 #${no} 绑定的是另一位会员（${esc((members[o.uid] || {}).name || o.uid)}），确定要放进这一包？`)) return;
+      await writeMany(w, openGroup(w).filter(x => x.delivery !== "separate"), { linkedOrder: no }, `📌 指定随 #${no} 寄出`);
+    }
+    // 👤 改发给另一位会员：搜索名字 / 电邮 / 平台用户名
+    function reassignBox(item, anchor, w) {
+      openBox(item, anchor, BOX("reassign", "👤 改发给另一位会员", `<div class="meta" style="margin:4px 0 0">发错人时用。改了以后会变回「待领取」（再给 ${PRIZE_CLAIM_DAYS} 天），地址、合并、指定订单会清掉；新的会员会收到 🔔 通知，原本那位那里会消失。</div>
+        <label style="margin:6px 0 0">搜索会员<input class="ra-q" placeholder="名字、电邮或 Shopee / TikTok 用户名"></label>
+        <div class="pz-chips" data-ra-list></div>`, "doReassign", "👤 确认改发"));
+    }
+    function reassignResults(box, w) {
+      const q = box.querySelector(".ra-q").value.trim().toLowerCase().replace(/^@/, "");
+      const el = box.querySelector("[data-ra-list]");
+      if (q.length < 2) { el.innerHTML = ""; return; }
+      const byUser = new Set(bindings.filter(b => String(b.username).toLowerCase().includes(q)).map(b => b.uid));
+      const hits = Object.entries(members).filter(([uid, m]) => uid !== w.uid
+        && (String(m.name || "").toLowerCase().includes(q) || String(m.email || "").toLowerCase().includes(q) || byUser.has(uid))).slice(0, 8);
+      el.innerHTML = hits.length ? hits.map(([uid, m]) => `<button type="button" data-ra="${esc(uid)}"${box.dataset.uid === uid ? ' class="on"' : ""}>${esc(m.name || "(没有名字)")}<small>${esc(m.email || "")}</small></button>`).join("")
+        : `<span class="meta">找不到符合的会员</span>`;
+    }
+    // ✏️ 改奖品名称
+    const renameBox = w => BOX("rename", "✏️ 改奖品名称（会员那边也会一起更新）", `<label style="margin:6px 0 0"><input class="rn-v" maxlength="120" value="${esc(w.prizeName || "")}"></label>`, "doRename", "💾 保存名称");
+    // ⏸️ 暂停寄出
+    const holdBox = () => BOX("hold", "⏸️ 暂停寄出", `<div class="meta" style="margin:4px 0 0">暂停期间打包清单会提醒「这次不要放」，也勾不了。会员那边看不到暂停。同一组合并的会一起暂停。</div>
+      <label style="margin:6px 0 0">原因（选填，会记成📝内部备注）<input class="hold-why" maxlength="200" placeholder="例如：会员说 1/15 后才在家"></label>`, "doHold", "⏸️ 确认暂停");
+    // 📝 内部备注
+    const noteBox = w => BOX("note", "📝 内部备注（只有后台看得到，会员看不到）", `<label style="margin:6px 0 0"><textarea class="nt-v" rows="3" maxlength="280" placeholder="例如：会员要粉色款；寄之前先 WhatsApp 她">${esc((pzNotes[w.id] || {}).text || "")}</textarea></label>
+      <div class="meta">清空再保存 = 删除备注。以前写过的都会留在「📜 操作记录」。</div>`, "doNote", "💾 保存备注");
+    async function addNote(w, text) {
+      const u = auth.currentUser;
+      await addDoc(collection(db, "adminLog"), { type: "prizeNote", text: String(text || "").slice(0, 300), link: "prizes.html?go=" + w.id,
+        by: u.email || "", byName: (u.displayName || "").slice(0, 60), at: serverTimestamp() });
+    }
+    // 📜 操作记录：这件奖品的 adminLog（操作记录写着编号）+ 内部备注
+    async function historyBox(item, anchor, w) {
+      openBox(item, anchor, BOX("history", `📜 「${esc(w.prizeName)}」的操作记录`, `<ul class="pz-hist"><li class="meta">载入中…</li></ul>`));
+      const box = item.querySelector('.inline-box[data-mode="history"]');
+      const code = redeemCode(w.id), link = "prizes.html?go=" + w.id;
+      let rows = [];
+      try {
+        const s = await getDocs(query(collection(db, "adminLog"), where("type", "in", ["prize", "prizeNote"])));
+        rows = s.docs.map(d => d.data()).filter(x => String(x.text || "").includes(code) || x.link === link)
+          .map(x => ({ ...x, at: toDate(x.at) })).sort((a, b) => (b.at || 0) - (a.at || 0));
+      } catch (e) { rows = null; console.warn("操作记录", e.message); }
+      if (!box.isConnected) return;
+      const base = [["🏆 添加中奖", toDate(w.createdAt)], ["🙋 会员领取", toDate(w.claimedAt)], ["✔ 审核通过", toDate(w.approvedAt)],
+        ["🚚 已发货" + (w.shipping && w.shipping.via === "pack" ? "（打包清单）" : ""), toDate(w.shippedAt)], ["✅ 完成", toDate(w.completedAt)], ["↩️ 取消", toDate(w.cancelledAt)]]
+        .filter(([, d]) => d).map(([t, at]) => ({ text: t, at, sys: true }));
+      const all = [...(rows || []).map(x => ({ text: x.type === "prizeNote" ? "📝 内部备注：" + (x.text || "（清除）") : x.text, at: x.at, who: x.byName || x.by })), ...base]
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
+      box.querySelector(".pz-hist").innerHTML = (rows === null ? `<li class="meta">读不到操作记录（权限不足？）</li>` : "")
+        + all.map(x => `<li><time>${x.at ? fmtDate(x.at, true) : "-"}</time>${esc(x.text)}${x.who ? ` <span class="who">— ${esc(x.who)}</span>` : x.sys ? ` <span class="who">— 资料时间</span>` : ""}</li>`).join("");
+    }
+    // 一起写好几件（同一组），写操作记录、重新整理
+    async function writeMany(w, list, upd, logText) {
+      const targets = list.length ? list : [w];
+      if (targets.length > 1 && !confirm(`同一组合并的 ${targets.length} 件（${targets.map(x => x.prizeName).join("、")}）会一起套用。继续？`)) return false;
+      try {
+        const b = writeBatch(db);
+        targets.forEach(x => b.update(doc(db, "prizeWins", x.id), upd));
+        await b.commit();
+        targets.forEach(x => logAdmin("prize", `${logText}：${(members[x.uid] || {}).name || "会员"} 的「${x.prizeName}」${redeemCode(x.id)}`, "prizes.html?go=" + x.id));
+        await loadWins();
+        return true;
+      } catch (err) { alert("操作失败：" + err.message); return false; }
+    }
+
     function openBox(item, anchor, html) {
       const old = item.querySelector(".inline-box");
       if (old) old.remove();
@@ -1281,7 +1467,7 @@
           ${thumbHTML(w.prizeImage)}
           <span class="t"><b>${esc(w.prizeName)}</b><small>${inB ? "" : esc(m.name || "(资料不存在)") + (w.drawMonth ? " · " : "")}${w.drawMonth ? esc(w.drawMonth) : ""}</small></span>
           <span class="r">${soon ? `<span class="left${days <= 0 ? " out" : ""}">⏰ ${days > 0 ? "剩 " + days + " 天" : "已过期"}</span><br>` : ""}<span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span><br>
-            ${w.bundleId && !inB ? "🔗 " : ""}${w.delivery === "separate" ? "🚚" : "📦"} ${redeemCode(w.id)}</span>
+            <span class="flags">${w.hold && OPEN_ST.includes(w.status) ? "⏸️" : ""}${w.linkedOrder && OPEN_ST.includes(w.status) ? "📌" : ""}${(pzNotes[w.id] || {}).text ? "📝" : ""}</span>${w.bundleId && !inB ? "🔗 " : ""}${w.delivery === "separate" ? "🚚" : "📦"} ${redeemCode(w.id)}</span>
         </button>`;
       };
       $("rows").innerHTML = list.length ? groups.map(g => {
@@ -1298,29 +1484,23 @@
       $("panel").innerHTML = sel.length ? sel.map(w => {
         const m = members[w.uid] || {};
         let body = "";
-        const cancelBtn = `<button class="btn btn-bad" data-act="cancel">取消这个中奖</button>`;
-        const switchBtn = `<button class="btn btn-ghost" data-act="switchDlv">🔁 改为${DLV[w.delivery === "separate" ? "withOrder" : "separate"]}</button>`
-          + `<button class="btn btn-ghost" data-act="editNote">✏️ 修改留言</button>`
-          + mergeBtnHTML(w);
+        // 平常用的按钮留在外面；合并、改配送、延长、取消等不常用的收进下面「⚙️ 进阶操作」
         if (w.status === "unclaimed") {
           const end = deadlineOf(w);
           const left = end ? Math.ceil((end - Date.now()) / 86400000) : null;
           body = `<div class="meta deadline${left !== null && left <= 7 ? " soon" : ""}">⏰ 领取期限 ${end ? fmtDate(end) : "-"}${left !== null ? `（${left > 0 ? "剩 " + left + " 天" : "已过期，系统会自动作废"}）` : ""}</div>
-            ${shipForm(w, `<button class="btn btn-ghost" data-act="saveShip">💾 保存运单号</button>${cancelBtn}`)}
-            <div class="actions">${switchBtn}<button class="btn btn-ghost" data-act="extend">⏰ 延长 ${PRIZE_CLAIM_DAYS} 天</button></div>`;
+            ${shipForm(w, `<button class="btn btn-ghost" data-act="saveShip">💾 保存运单号</button>`)}`;
         } else if (w.status === "claimed") {
-          body = `${addrBox(w)}<div class="actions" style="margin-top:6px">${switchBtn}</div>
+          body = `${addrBox(w)}
             ${shipForm(w, `<button class="btn btn-ok" data-act="approve">✔ 审核通过（稍后发货）</button>
-              <button class="btn btn-primary" data-act="ship">🚚 通过并标记已发货</button>${cancelBtn}`)}`;
+              <button class="btn btn-primary" data-act="ship">🚚 通过并标记已发货</button>`)}`;
         } else if (w.status === "approved") {
-          body = `${addrBox(w)}<div class="actions" style="margin-top:6px">${switchBtn}</div>${shipForm(w, `<button class="btn btn-primary" data-act="ship">🚚 标记已发货</button>${cancelBtn}`)}`;
+          body = `${addrBox(w)}${shipForm(w, `<button class="btn btn-primary" data-act="ship">🚚 标记已发货</button>`)}`;
         } else if (w.status === "shipped") {
           body = `${shipInfo(w)}${addrBox(w)}
             <div class="meta">会员还没按「确认收到」${toDate(w.shippedAt) ? `，${fmtDate(plusDays(toDate(w.shippedAt), PRIZE_AUTO_COMPLETE_DAYS))} 会自动完成` : ""}</div>
             <div class="actions">
               <button class="btn btn-ghost" data-act="editShip">✏️ 修改运单号</button>
-              <button class="btn btn-ghost" data-act="editNote">✏️ 修改留言</button>
-              <button class="btn btn-ok" data-act="complete">✔ 手动标记完成</button>
             </div>`;
         } else if (w.status === "completed") {
           body = `${shipInfo(w)}<div class="meta">✅ ${w.adminCompleted ? "管理员标记完成" : w.autoCompleted ? "发货 " + PRIZE_AUTO_COMPLETE_DAYS + " 天后自动完成" : "会员确认收到"} · ${fmtDate(toDate(w.completedAt), true)}</div>`;
@@ -1346,8 +1526,10 @@
               </div>
               <code class="rno">${redeemCode(w.id)}</code>
             </div>
+            ${flagsHTML(w)}
             ${bundleHTML(w)}
             ${body}
+            ${advHTML(w)}
           </div>`;
       }).join("") : `<p class="empty">👈 选择左边的中奖记录</p>`;
     }
@@ -1361,6 +1543,26 @@
       if (window.matchMedia("(max-width: 899px)").matches) window.scrollTo({ top: $("split").offsetTop - 70, behavior: "smooth" });
     });
     $("backBtn").addEventListener("click", () => $("split").classList.remove("show-detail"));
+    // ⚙️ 进阶操作：记住展开 / 收起；👤 改发会员的搜索；📌 点订单号
+    $("panel").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("pz-adv")) advOpen = e.target.open; }, true);
+    $("panel").addEventListener("input", e => {
+      if (!e.target.classList.contains("ra-q")) return;
+      const item = e.target.closest(".item"), w = item && wins.find(x => x.id === item.dataset.id);
+      if (w) reassignResults(e.target.closest(".inline-box"), w);
+    });
+    $("panel").addEventListener("click", e => {
+      const ra = e.target.closest("[data-ra]"), pn = e.target.closest("[data-pinno]");
+      if (ra) {
+        const box = ra.closest(".inline-box");
+        box.dataset.uid = ra.dataset.ra;
+        box.querySelectorAll("[data-ra]").forEach(x => x.classList.toggle("on", x === ra));
+      }
+      if (pn) {
+        const box = pn.closest(".inline-box");
+        box.querySelector(".pin-no").value = pn.dataset.pinno;
+        box.querySelectorAll("[data-pinno]").forEach(x => x.classList.toggle("on", x === pn));
+      }
+    });
     // 🔗 详情里的合并清单：点一件就切换过去（在别的分页就跟着换分页）
     $("panel").addEventListener("click", e => {
       const b = e.target.closest("[data-go]");
@@ -1419,6 +1621,63 @@
       if (act === "cancel") { openBox(item, e.target, cancelBoxHTML(w)); return; }
       if (act === "merge") { openBox(item, e.target, mergeBoxHTML(w)); return; }
       if (act === "doMerge") { await doMerge(w, item); return; }
+      // ---------- ⚙️ 进阶操作 ----------
+      if (act === "pin") { await pinBox(item, e.target, w); return; }
+      if (act === "doPin") { await doPin(item, w); return; }
+      if (act === "unpin") {
+        if (!confirm(`取消指定订单 #${w.linkedOrder}？之后这件会出现在这位会员的任何一包。`)) return;
+        await writeMany(w, openGroup(w).filter(x => x.linkedOrder), { linkedOrder: deleteField() }, "📌 取消指定订单");
+        return;
+      }
+      if (act === "hold") { openBox(item, e.target, holdBox()); return; }
+      if (act === "doHold") {
+        const why = item.querySelector(".hold-why").value.trim();
+        if (await writeMany(w, openGroup(w), { hold: true, holdAt: serverTimestamp() }, "⏸️ 暂停寄出") && why) {
+          try { await addNote(w, "⏸️ 暂停寄出：" + why); await loadWins(); } catch (err) { alert("备注没存到：" + err.message); }
+        }
+        return;
+      }
+      if (act === "resume") {
+        if (!confirm("继续寄出？打包清单会再提醒放这件。")) return;
+        await writeMany(w, groupOf(w).filter(x => x.hold), { hold: false, resumedAt: serverTimestamp() }, "▶️ 继续寄出");
+        return;
+      }
+      if (act === "rename") { openBox(item, e.target, renameBox(w)); return; }
+      if (act === "doRename") {
+        const v = item.querySelector(".rn-v").value.trim();
+        if (!v) { alert("请填写奖品名称"); return; }
+        if (v === w.prizeName) { item.querySelector(".inline-box").remove(); return; }
+        await writeMany(w, [w], { prizeName: v }, `✏️ 改奖品名称（原本「${w.prizeName}」）`);
+        return;
+      }
+      if (act === "reassign") { reassignBox(item, e.target, w); return; }
+      if (act === "doReassign") {
+        const box = item.querySelector('.inline-box[data-mode="reassign"]');
+        const to = box.dataset.uid, m2 = members[to];
+        if (!to || !m2) { alert("请先搜索并点选一位会员"); return; }
+        const next = plusDays(new Date(), PRIZE_CLAIM_DAYS);
+        if (!await confirmSimple(`把「${w.prizeName}」从 ${(members[w.uid] || {}).name || "原本的会员"} 改发给 ${m2.name || "这位会员"}？
+
+会变回「待领取」，领取期限到 ${fmtDate(next)}；地址、合并、指定订单、暂停都会清掉。`)) return;
+        await writeMany(w, [w], { uid: to, status: "unclaimed", expiresAt: next, claimedAt: deleteField(), approvedAt: deleteField(), address: deleteField(),
+          bundleId: null, linkedOrder: deleteField(), hold: false, shipping: deleteField(), autoExpired: false,
+          reassignedFrom: w.uid, reassignedAt: serverTimestamp(), remindedAt: serverTimestamp() }, `👤 改发给 ${m2.name || to}（原本 ${(members[w.uid] || {}).name || w.uid}）`);
+        return;
+      }
+      if (act === "remind") {
+        const who = (members[w.uid] || {}).name || "会员";
+        if (!await confirmSimple(`再通知 ${who} 一次？会员的 🔔 铃铛会出现一则新的${w.status === "shipped" ? "「奖品已寄出」" : "「别忘了领取奖品」"}提醒。`)) return;
+        await writeMany(w, [w], { remindedAt: serverTimestamp() }, "🔔 再通知一次");
+        return;
+      }
+      if (act === "note") { openBox(item, e.target, noteBox(w)); return; }
+      if (act === "doNote") {
+        const v = item.querySelector(".nt-v").value.trim();
+        if (v === ((pzNotes[w.id] || {}).text || "")) { item.querySelector(".inline-box").remove(); return; }
+        try { await addNote(w, v); await loadWins(); } catch (err) { alert("保存失败：" + err.message); }
+        return;
+      }
+      if (act === "history") { await historyBox(item, e.target, w); return; }
       const box = item.querySelector(".ship-form");
       const ship = box ? readShip(box) : null;
       let upd = null;
@@ -1459,6 +1718,14 @@
         upd = { status: "shipped", shippedAt: serverTimestamp(), shipping: { ...ship, photos: shipPhotos[w.id] || [], by: adminEmail } };
         if (w.status === "claimed") upd.approvedAt = serverTimestamp();
       }
+      if (act === "unship") {
+        const viaPack = w.shipping && w.shipping.via === "pack";
+        if (!await confirmSimple(`撤回「${w.prizeName}」的「已发货」，退回「待发货」？运单号和发货照片会清掉，会员那边的发货通知也会消失。`
+          + (viaPack ? `
+
+⚠️ 这件是打包清单随 #${w.shipping.orderNo || ""} 寄出的：打包记录不会跟着改（要的话请打包员在那一包按「↩️ 撤销这一包」）。` : ""))) return;
+        upd = { status: "approved", shippedAt: deleteField(), shipping: deleteField(), unshippedAt: serverTimestamp() };
+      }
       if (act === "complete") {
         if (!await confirmSimple("手动标记这个奖品已完成？")) return;
         upd = { status: "completed", completedAt: serverTimestamp(), adminCompleted: true };
@@ -1489,7 +1756,7 @@
       if (act === "approve" && !await confirmSimple(`审核通过「${w.prizeName}」？会员那边会显示「待发货」。`)) return;
       // 🔗 合并的一组：这些操作一起套用到同组还没完成的奖品（各自的状态要符合）
       const GROUP_OK = { ship: ["claimed", "approved"], saveShip: ["unclaimed", "claimed", "approved", "shipped"],
-        saveDlv: ["unclaimed", "claimed", "approved"], approve: ["claimed"], complete: ["shipped"] };
+        saveDlv: ["unclaimed", "claimed", "approved"], approve: ["claimed"], complete: ["shipped"], unship: ["shipped"] };
       const others = GROUP_OK[act] ? groupOf(w).filter(x => x.id !== w.id && GROUP_OK[act].includes(x.status)) : [];
       if (others.length && !confirm(`同一组还有 ${others.length} 件（${others.map(x => x.prizeName).join("、")}）也一起处理？\n\n按「取消」= 只处理这一件`)) others.length = 0;
       item.querySelectorAll("button").forEach(b => b.disabled = true);
@@ -1507,8 +1774,8 @@
         } else
         await updateDoc(doc(db, "prizeWins", w.id), upd);
         const LOG = { saveAddr: "修改中奖奖品收货地址", extend: "延长领取期限", reopen: "恢复为待领取", saveShip: "更新运单号",
-          saveDlv: "更改配送方式", saveNote: "修改中奖留言", unbundle: "拆开合并寄出", approve: "批准中奖奖品", ship: "中奖奖品已发货", complete: "标记中奖奖品完成", confirmCancel: "取消中奖奖品" };
-        if (LOG[act]) logAdmin("prize", `${LOG[act]}：${(members[w.uid] || {}).name || "会员"} 的「${w.prizeName}」${redeemCode(w.id)}`, "prizes.html");
+          saveDlv: "更改配送方式", saveNote: "修改中奖留言", unbundle: "拆开合并寄出", approve: "批准中奖奖品", ship: "中奖奖品已发货", complete: "标记中奖奖品完成", confirmCancel: "取消中奖奖品", unship: "↩️ 撤回已发货" };
+        if (LOG[act]) [w, ...others].forEach(x => logAdmin("prize", `${LOG[act]}：${(members[x.uid] || {}).name || "会员"} 的「${x.prizeName}」${redeemCode(x.id)}`, "prizes.html?go=" + x.id));
         delete shipPhotos[w.id];
         await loadWins();
       } catch (err) {
