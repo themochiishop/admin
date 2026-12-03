@@ -418,6 +418,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
 
     // 卡片上的按钮
     const BTN = "px-2.5 py-1.5 rounded text-xs font-bold whitespace-nowrap";
+    const DONE = "bg-slate-800/60 text-slate-500 border border-slate-700 font-normal hover:text-slate-300";   // 已联系：淡灰色，一眼看得出
     window.notifyHTML = x => {
       if (!ready || x.voided) return "";
       const w = winOfItem(x);
@@ -425,12 +426,12 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
         if (w.status !== "unclaimed") return "";   // 已领取 / 已寄出 / 已取消：俱乐部会自己通知
         const m = members[w.uid] || {};
         if (!m.phone) return `<span class="${BTN} bg-slate-800 text-slate-500 border border-slate-700" title="会员资料没有电话">📵 没有电话</span>`;
-        return `<button data-k="${esc(x.key)}" onclick="notifyMember(this.dataset.k)" class="${BTN} ${x.contacted ? "bg-emerald-950 text-emerald-200 border border-emerald-700" : "bg-emerald-600 hover:bg-emerald-500 text-white"}" title="WhatsApp ${esc(m.name || "")}：奖品已发放，请到俱乐部领取">📲 ${x.contacted ? "再发 WhatsApp" : "WhatsApp 通知领奖"}</button>`;
+        return `<button data-k="${esc(x.key)}" onclick="notifyMember(this.dataset.k)" class="${BTN} ${x.contacted ? DONE : "bg-emerald-600 hover:bg-emerald-500 text-white"}" title="WhatsApp ${esc(m.name || "")}：奖品已发放，请到俱乐部领取">${x.contacted ? "✓ 已通知 · 再发 WhatsApp" : "📲 WhatsApp 通知领奖"}</button>`;
       }
       const uid = uidOf(x);
       if (uid === undefined) return `<span class="text-xs text-slate-500">查会员中…</span>`;
       if (uid) return `<a href="../member-system/prizes.html" target="_blank" class="${BTN} bg-amber-950 text-amber-200 border border-amber-700" title="这位是会员（${esc((members[uid] || {}).name || "")}），先到会员系统「🏆 中奖奖品」发奖，再回来通知">⚠️ 是会员，先去「中奖奖品」发奖</a>`;
-      return `<button data-k="${esc(x.key)}" onclick="copyGuest(this.dataset.k, this)" class="${BTN} ${x.contacted ? "bg-slate-800 text-slate-300 border border-slate-600" : "bg-sky-700 hover:bg-sky-600 text-white"}" title="找不到会员：复制讯息，贴到 Shopee / TikTok 聊天">📋 ${x.contacted ? "再复制讯息" : "复制讯息（请注册 / 绑定）"}</button>`;
+      return `<button data-k="${esc(x.key)}" onclick="copyGuest(this.dataset.k, this)" class="${BTN} ${x.contacted ? DONE : "bg-sky-700 hover:bg-sky-600 text-white"}" title="找不到会员：复制讯息，贴到 Shopee / TikTok 聊天">${x.contacted ? "✓ 已通知 · 再复制讯息" : "📋 复制讯息（请注册 / 绑定）"}</button>`;
     };
 
     window.notifyMember = key => {
@@ -516,6 +517,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
     const errText = e => (e && e.message) || String(e);
 
     let ready = false, sgBatches = {}, gifts = [], giftsFor = null, unGifts = null, open = false, busy = false;
+    let sgLoaded = false, wantSg = location.hash === "#sg";   // 从会员系统「🍀 没中奖小礼物」点进来
 
     onAuthStateChanged(auth, user => {
       if (!user || ready) return;
@@ -523,6 +525,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
       onSnapshot(collection(db, "smallGiftBatches"), snap => {
         sgBatches = {};
         snap.docs.forEach(d => { sgBatches[d.id] = d.data(); });
+        sgLoaded = true;
         draw();
       }, e => { console.warn("smallGiftBatches", e); ready = false; panel.classList.add("hidden"); });
     });
@@ -553,6 +556,14 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
       const id = typeof curId !== "undefined" ? curId : null;
       const b = id && typeof batches !== "undefined" ? batches[id] : null;
       if (!b) { panel.classList.add("hidden"); return; }
+      if (wantSg && sgLoaded) {
+        wantSg = false;
+        // 这一场还没生成：跳到最近一场有生成的
+        const has = Object.keys(sgBatches).filter(k => batches[k]).sort((x, y) => ((batches[y] || {}).createdAt || 0) - ((batches[x] || {}).createdAt || 0));
+        if (!sgBatches[id] && has.length) { document.getElementById("batchSel").value = has[0]; open = true; selectBatch(has[0]); setTimeout(() => panel.scrollIntoView({ behavior: "smooth", block: "start" }), 300); return; }
+        open = true;
+        setTimeout(() => panel.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
+      }
       const box = (html, tone = "amber") => `<div class="rounded-lg border border-${tone}-700/60 bg-${tone}-950/30 p-3">${html}</div>`;
       const sgb = sgBatches[id];
       watchGifts(sgb ? id : null);
@@ -564,7 +575,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
         const rows = gifts.slice().sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1) || String(a.name).localeCompare(String(b.name)));
         panel.innerHTML = box(`
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-            <b class="text-amber-200 text-sm">🎁 小礼物「${esc(sgb.giftName)}」</b>
+            <b class="text-amber-200 text-sm">🍀 没中奖小礼物「${esc(sgb.giftName)}」</b>
             <span class="text-amber-100/80">${sgb.mode === "person" ? "每人一份" : "每单一份"} · 期限到 ${fmtD(sgb.deadline)}</span>
             <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700">共 <b>${sgb.count}</b> 份（会员 ${sgb.members || 0}）</span>
             ${sgb.skippedWinners ? `<span class="text-slate-400">中过奖不送 ${sgb.skippedWinners} 张单</span>` : ""}
@@ -599,7 +610,7 @@ Prizes can only be claimed through the Mochii Member Club. Please sign up (it's 
       const vName = keep("sgName") ?? "", vMode = keep("sgMode") ?? "order", vDays = keep("sgDays") ?? "30";
       panel.innerHTML = box(`
         <div class="flex flex-wrap items-center gap-2">
-          <b class="text-amber-200 text-sm">🎁 小礼物</b>
+          <b class="text-amber-200 text-sm">🍀 没中奖小礼物</b>
           <span class="text-xs text-amber-100/80">这一场有 <b>${list.length}</b> 张订单没得奖，送一份小礼物，随买家下一单寄出</span>
         </div>
         <div class="mt-2.5 flex flex-wrap items-end gap-2 text-xs">
