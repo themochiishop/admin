@@ -48,6 +48,7 @@
       <select id="batchSel" onchange="selectBatch(this.value)" class="bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-sm text-slate-100 max-w-[220px]"></select>
       <div class="flex items-center gap-2 ml-auto">
         <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none"><input type="checkbox" id="onlyTodo" onchange="render()" class="w-4 h-4"> 只看未寄出</label>
+        <button id="msgTplBtn" onclick="window.openMsgTpl && window.openMsgTpl()" class="hidden px-2.5 py-1.5 bg-slate-900 border border-slate-600 hover:border-sky-400 text-xs rounded" title="通知讯息的文字（马来文 + 英文）">⚙️ 通知讯息</button>
         <button onclick="downloadCSV()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded">⬇️ CSV</button>
         <button id="userBtn" onclick="if (confirm('确认退出登录？')) firebase.auth().signOut()" class="px-2 py-1.5 bg-slate-900 border border-slate-700 text-[10px] text-slate-400 rounded max-w-[150px] truncate" title="点击退出登录"></button>
       </div>
@@ -166,6 +167,9 @@
       }).join('');
     }
     function selectBatch(id) { curId = id; render(); }
+    // 📲 通知用（下面的 module 脚本读这一场的资料）
+    window.claimCtx = () => ({ id: curId, batch: batches[curId] || null, items: curId ? itemsOf(curId) : [] });
+    window.markContacted = keys => keys.forEach(k => setItem(k, 'contacted', true));
 
     // 单个得主的一张卡
     function card(x) {
@@ -199,6 +203,7 @@
           ${isDone(x) ? '' : `<select data-k="${esc(x.key)}" onchange="voidItem(this.dataset.k, this.value); this.value = ''" title="得主失联、超过领奖期限等，作废后不再算未寄出"
             class="bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-xs text-slate-300">
             <option value="">🚫 作废…</option>${Object.entries(VOID_REASONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`}
+          ${!x.removed && window.notifyHTML ? window.notifyHTML(x) : ''}
         </div>
         ${c && c.status === 'cancelled' ? '<div class="mt-1 text-xs text-slate-400">💡 俱乐部那边已取消这个奖品，确定不寄的话可以按「🚫 作废」</div>' : ''}
       </div>`;
@@ -209,6 +214,7 @@
       const a = document.activeElement;
       if (a && list.contains(a) && a.type === 'text') return;            // 正在输入备注时先不刷新
       if (window.onBatchRender) window.onBatchRender();                  // 🎁 小礼物区块跟着换场次
+      if (window.onNotifyRender) window.onNotifyRender();                // 📲 通知按钮：找出没发奖的得主是不是会员
       if (!curId || !batches[curId]) {
         $('summary').innerHTML = '';
         $('footerTools').classList.add('hidden');
@@ -310,6 +316,188 @@
         if (window.onClubPrizes) window.onClubPrizes();
       }, e => console.warn("prizeWins", e));
     });
+  </script>
+  <!-- 📲 通知得主（2026-12-03）：会员已发奖 → WhatsApp「请去领取」；找不到会员 → 复制讯息贴到 Shopee / TikTok 聊天
+       电话读会员系统 members（只有会员系统管理员读得到）；讯息文字存在这台设备（localStorage） -->
+  <script type="module">
+    import { auth, db } from "../member-system/js/firebase-config.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { doc, getDoc, getDocs, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const CLAIM_DAYS = 30;   // 和会员系统「中奖奖品」的领取期限一样
+    const CLUB = "https://www.themochiishop.com/memberclub/";
+    const esc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const normNo = o => String(o || "").replace(/\s/g, "").toUpperCase();
+    const normUser = s => String(s || "").trim().replace(/^@/, "").toLowerCase();
+    const waLink = (p, text) => "https://wa.me/" + String(p || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(text);
+    const toD = v => v && typeof v.toDate === "function" ? v.toDate() : v instanceof Date ? v : null;
+    const fmtD = d => d ? `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` : "";
+    const plus = (d, n) => new Date(d.getTime() + n * 86400000);
+
+    // ---------- 讯息（马来文 + 英文）；{xxx} 会换成资料 ----------
+    const DEFAULT_TPL = {
+      member: `Hai {nama}! 🎉 Tahniah, anda menang dalam cabutan bertuah Mochii:
+{hadiah}
+
+Hadiah anda sudah dimasukkan ke dalam Mochii Member Club. Sila log masuk dan tuntut hadiah anda sebelum *{tarikh}*.
+{link}
+
+Hi {nama}! 🎉 Congratulations, you won in the Mochii lucky draw:
+{hadiah}
+
+Your prize is now in your Mochii Member Club. Please log in and claim it before *{tarikh}*.
+{link}`,
+      guest: `Hai {nama}! 🎉 Tahniah, pesanan anda {pesanan} menang dalam cabutan bertuah Mochii!
+
+Hadiah hanya boleh dituntut melalui Mochii Member Club. Sila daftar sebagai ahli (percuma), atau log masuk jika sudah ahli, kemudian ikat nombor pesanan di atas sebelum *{tarikh}*. Selepas itu mesej kami dan kami akan masukkan hadiah ke akaun anda 🎁
+{link}
+
+Hi {nama}! 🎉 Congratulations, your order {pesanan} won in the Mochii lucky draw!
+
+Prizes can only be claimed through the Mochii Member Club. Please sign up (it's free), or log in if you're already a member, and link the order number above before *{tarikh}*. Then message us and we'll add the prize to your account 🎁
+{link}`,
+    };
+    const TPL_KEY = "claimMsgTpl";
+    function tpl() {
+      try { const t = JSON.parse(localStorage.getItem(TPL_KEY) || "{}"); return { member: t.member || DEFAULT_TPL.member, guest: t.guest || DEFAULT_TPL.guest }; }
+      catch (e) { return { ...DEFAULT_TPL }; }
+    }
+    const fill = (t, v) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m);
+
+    // ---------- 资料 ----------
+    let ready = false, members = {}, bindings = [], wins = [];
+    const orderUid = {};          // 订单号 → uid（"" = 没有）；undefined = 还没查
+    let resolving = false;
+    const rerender = () => window.onClubPrizes && window.onClubPrizes();
+
+    onAuthStateChanged(auth, async user => {
+      if (!user || ready) return;
+      try { if (!(await getDoc(doc(db, "admins", user.uid))).exists()) return; } catch (e) { return; }
+      try {
+        const [mS, bS] = await Promise.all([getDocs(collection(db, "members")), getDocs(collection(db, "bindings"))]);
+        mS.docs.forEach(d => { members[d.id] = d.data(); });
+        bindings = bS.docs.map(d => d.data()).filter(b => b.uid && b.username);
+      } catch (e) { console.warn("通知：读不到会员资料", e); return; }
+      ready = true;
+      document.getElementById("msgTplBtn").classList.remove("hidden");
+      onSnapshot(collection(db, "prizeWins"), snap => {
+        wins = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        rerender();
+      }, e => console.warn("通知 prizeWins", e));
+    });
+
+    // 这位得主（没有俱乐部奖品时）是不是会员：先看订单绑定，再看平台用户名（和「中奖奖品」页一样）
+    function uidOf(x) {
+      const no = normNo(x.orderNo);
+      const byOrder = orderUid[no];
+      if (byOrder) return byOrder;
+      if (no && !no.includes("*") && byOrder === undefined) return undefined;   // 还在查
+      const u = normUser(x.name);
+      const hits = [...new Set(bindings.filter(b => normUser(b.username) === u).map(b => b.uid))];
+      return hits.length === 1 ? hits[0] : "";
+    }
+    window.onNotifyRender = async () => {
+      if (!ready || resolving) return;
+      const todo = [...new Set(window.claimCtx().items.filter(x => !(window.clubPrizes || {})[normNo(x.orderNo)])
+        .map(x => normNo(x.orderNo)).filter(no => no && !no.includes("*") && orderUid[no] === undefined))];
+      if (!todo.length) return;
+      resolving = true;
+      await Promise.all(todo.map(async no => {
+        try { const s = await getDoc(doc(db, "orders", no)); orderUid[no] = s.exists() ? (s.data().uid || "") : ""; }
+        catch (e) { orderUid[no] = ""; }
+      }));
+      resolving = false;
+      rerender();
+    };
+
+    // 这位会员在俱乐部还没领取的奖品（同一个人中好几个，一则讯息全部列出）
+    const unclaimedOf = uid => wins.filter(w => w.uid === uid && w.status === "unclaimed");
+    const deadlineOf = w => toD(w.expiresAt) || (toD(w.createdAt) ? plus(toD(w.createdAt), CLAIM_DAYS) : null);
+    const winOfItem = x => { const c = (window.clubPrizes || {})[normNo(x.orderNo)]; return c ? wins.find(w => w.id === c.id) || null : null; };
+
+    // 卡片上的按钮
+    const BTN = "px-2.5 py-1.5 rounded text-xs font-bold whitespace-nowrap";
+    window.notifyHTML = x => {
+      if (!ready || x.voided) return "";
+      const w = winOfItem(x);
+      if (w) {
+        if (w.status !== "unclaimed") return "";   // 已领取 / 已寄出 / 已取消：俱乐部会自己通知
+        const m = members[w.uid] || {};
+        if (!m.phone) return `<span class="${BTN} bg-slate-800 text-slate-500 border border-slate-700" title="会员资料没有电话">📵 没有电话</span>`;
+        return `<button data-k="${esc(x.key)}" onclick="notifyMember(this.dataset.k)" class="${BTN} ${x.contacted ? "bg-emerald-950 text-emerald-200 border border-emerald-700" : "bg-emerald-600 hover:bg-emerald-500 text-white"}" title="WhatsApp ${esc(m.name || "")}：奖品已发放，请到俱乐部领取">📲 ${x.contacted ? "再发 WhatsApp" : "WhatsApp 通知领奖"}</button>`;
+      }
+      const uid = uidOf(x);
+      if (uid === undefined) return `<span class="text-xs text-slate-500">查会员中…</span>`;
+      if (uid) return `<a href="../member-system/prizes.html" target="_blank" class="${BTN} bg-amber-950 text-amber-200 border border-amber-700" title="这位是会员（${esc((members[uid] || {}).name || "")}），先到会员系统「🏆 中奖奖品」发奖，再回来通知">⚠️ 是会员，先去「中奖奖品」发奖</a>`;
+      return `<button data-k="${esc(x.key)}" onclick="copyGuest(this.dataset.k, this)" class="${BTN} ${x.contacted ? "bg-slate-800 text-slate-300 border border-slate-600" : "bg-sky-700 hover:bg-sky-600 text-white"}" title="找不到会员：复制讯息，贴到 Shopee / TikTok 聊天">📋 ${x.contacted ? "再复制讯息" : "复制讯息（请注册 / 绑定）"}</button>`;
+    };
+
+    window.notifyMember = key => {
+      const ctx = window.claimCtx(), x = ctx.items.find(i => i.key === key), w = x && winOfItem(x);
+      if (!w) return;
+      const m = members[w.uid] || {}, list = unclaimedOf(w.uid);
+      const ds = list.map(deadlineOf).filter(Boolean).sort((a, b) => a - b);
+      const text = fill(tpl().member, {
+        nama: (m.name || x.name || "").trim(),
+        hadiah: list.map(v => "• " + v.prizeName).join("\n"),
+        tarikh: fmtD(ds[0]) || fmtD(plus(new Date(), CLAIM_DAYS)),
+        link: CLUB + "prizes.html",
+      });
+      window.open(waLink(m.phone, text), "_blank");
+      // 同一位会员在这一场的其他得奖也一起算「已联系」
+      const nos = new Set(list.map(v => normNo(v.orderNo)));
+      window.markContacted(ctx.items.filter(i => i.key === key || nos.has(normNo(i.orderNo))).map(i => i.key));
+    };
+
+    window.copyGuest = async (key, btn) => {
+      const ctx = window.claimCtx(), x = ctx.items.find(i => i.key === key);
+      if (!x) return;
+      // 同一个用户名在这一场有好几张单（都找不到会员）：一则讯息列出全部单号
+      const same = ctx.items.filter(i => !i.voided && !i.removed && normUser(i.name) === normUser(x.name) && !winOfItem(i) && !uidOf(i));
+      const nos = [...new Set((same.length ? same : [x]).map(i => i.orderNo).filter(Boolean))];
+      const start = new Date((ctx.batch || {}).createdAt || Date.now());
+      const text = fill(tpl().guest, {
+        nama: x.name || "",
+        pesanan: nos.join(", "),
+        tarikh: fmtD(plus(isNaN(start) ? new Date() : start, CLAIM_DAYS)),
+        link: CLUB,
+      });
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) { prompt("请手动复制：", text); }
+      btn.textContent = "✅ 已复制，去 " + (String(x.orderNo || "").trim().charAt(0) === "5" ? "TikTok" : "Shopee") + " 聊天贴上";
+      window.markContacted((same.length ? same : [x]).map(i => i.key));
+    };
+
+    // ---------- ⚙️ 改讯息文字 ----------
+    window.openMsgTpl = () => {
+      const t = tpl();
+      const box = document.createElement("div");
+      box.className = "fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4";
+      box.innerHTML = `<div class="w-full max-w-3xl max-h-[92vh] overflow-auto rounded-xl bg-slate-800 border border-slate-600 p-4 space-y-3">
+        <div class="flex items-center gap-2"><b class="text-sky-300">⚙️ 通知讯息（马来文 + 英文）</b><span class="ml-auto text-[11px] text-slate-400">存在这台设备</span></div>
+        <p class="text-xs text-slate-400">会自动换成资料：<code>{nama}</code> 名字　<code>{hadiah}</code> 奖品清单（会员）　<code>{pesanan}</code> 订单号（非会员）　<code>{tarikh}</code> 期限　<code>{link}</code> 俱乐部连结。WhatsApp 里 *文字* 会变粗体。</p>
+        <label class="block text-xs text-slate-300">📲 会员：奖品已发放，请去领取<textarea id="tplMember" rows="12" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-slate-100"></textarea></label>
+        <label class="block text-xs text-slate-300">📋 找不到会员：请注册 / 绑定订单（贴到 Shopee / TikTok 聊天）<textarea id="tplGuest" rows="12" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-slate-100"></textarea></label>
+        <div class="flex flex-wrap gap-2 justify-end">
+          <button data-a="reset" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded">↩️ 恢复默认</button>
+          <button data-a="close" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded">取消</button>
+          <button data-a="save" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded">💾 保存</button>
+        </div></div>`;
+      document.body.appendChild(box);
+      box.querySelector("#tplMember").value = t.member;
+      box.querySelector("#tplGuest").value = t.guest;
+      box.addEventListener("click", e => {
+        const a = e.target.dataset.a;
+        if (e.target === box || a === "close") { box.remove(); return; }
+        if (a === "reset") { box.querySelector("#tplMember").value = DEFAULT_TPL.member; box.querySelector("#tplGuest").value = DEFAULT_TPL.guest; return; }
+        if (a === "save") {
+          const mem = box.querySelector("#tplMember").value.trim(), gst = box.querySelector("#tplGuest").value.trim();
+          try { localStorage.setItem(TPL_KEY, JSON.stringify({ member: mem === DEFAULT_TPL.member ? "" : mem, guest: gst === DEFAULT_TPL.guest ? "" : gst })); }
+          catch (err) { alert("保存失败：" + err.message); return; }
+          box.remove();
+        }
+      });
+    };
   </script>
   <!-- 🎁 小礼物：这一期没得奖的买家，每人 / 每单送一份，随下一单寄出（资料在会员系统 Firestore，只有后端 sgAdmin 写） -->
   <script type="module">
