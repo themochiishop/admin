@@ -329,20 +329,21 @@
     const esc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const normNo = o => String(o || "").replace(/\s/g, "").toUpperCase();
     const normUser = s => String(s || "").trim().replace(/^@/, "").toLowerCase();
-    const waLink = (p, text) => "https://wa.me/" + String(p || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(text);
+    // 用 api.whatsapp.com（wa.me 转址时 🎉 这类新 emoji 有时会变成 �）
+    const waLink = (p, text) => "https://api.whatsapp.com/send?phone=" + String(p || "").replace(/\D/g, "") + "&text=" + encodeURIComponent(text);
     const toD = v => v && typeof v.toDate === "function" ? v.toDate() : v instanceof Date ? v : null;
     const fmtD = d => d ? `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` : "";
     const plus = (d, n) => new Date(d.getTime() + n * 86400000);
 
     // ---------- 讯息（马来文 + 英文）；{xxx} 会换成资料 ----------
     const DEFAULT_TPL = {
-      member: `Hai {nama}! 🎉 Tahniah, anda menang dalam cabutan bertuah Mochii:
+      member: `Hai {nama}! ✨ Tahniah, anda menang dalam cabutan bertuah Mochii:
 {hadiah}
 
 Hadiah anda sudah dimasukkan ke dalam Mochii Member Club. Sila log masuk dan tuntut hadiah anda sebelum *{tarikh}*.
 {link}
 
-Hi {nama}! 🎉 Congratulations, you won in the Mochii lucky draw:
+Hi {nama}! ✨ Congratulations, you won in the Mochii lucky draw:
 {hadiah}
 
 Your prize is now in your Mochii Member Club. Please log in and claim it before *{tarikh}*.
