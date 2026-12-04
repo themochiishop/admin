@@ -160,6 +160,22 @@
     :root[data-theme="dark"] .pz-row.in-b { border-bottom-color: rgba(167,139,250,.18); }
     .pz-detail .item { margin: 0; }
     .pz-back { display: none; }
+    /* 👉 下一步：轮到你（橘）/ 等会员（绿）——一行小框（2026-12-04） */
+    .pz-next { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 7px 12px; border-radius: 10px; font-size: .85rem; }
+    .pz-next b { font-weight: 800; }
+    .pz-next span { opacity: .85; font-size: .8rem; }
+    .pz-next.me { background: #fff7ed; border: 1px solid #fb923c; color: #9a3412; }
+    .pz-next.wait { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
+    :root[data-theme="dark"] .pz-next.me { background: rgba(249,115,22,.12); border-color: rgba(251,146,60,.7); color: #fdba74; }
+    :root[data-theme="dark"] .pz-next.wait { background: rgba(34,197,94,.08); border-color: rgba(74,222,128,.4); color: #86efac; }
+    .pz-row .who { display: inline-block; margin-top: 3px; font-size: .68rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+    .pz-row .who.me { background: #f97316; color: #fff; }
+    .pz-row .who.wait { background: #dcfce7; color: #166534; }
+    .pz-row .who.hold { background: #e2e8f0; color: #475569; }
+    :root[data-theme="dark"] .pz-row .who.wait { background: rgba(34,197,94,.16); color: #86efac; }
+    :root[data-theme="dark"] .pz-row .who.hold { background: rgba(148,163,184,.18); color: #cbd5e1; }
+    .pz-row.me { box-shadow: inset 3px 0 0 #f97316; }
+    .pz-row.me.on { box-shadow: inset 3px 0 0 #db2777; }
     /* ⚙️ 进阶操作（平常收起来） */
     .pz-adv { margin-top: 12px; border: 1px dashed var(--line); border-radius: 12px; }
     .pz-adv > summary { list-style: none; cursor: pointer; padding: 9px 12px; font-size: .86rem; font-weight: 700; color: var(--text2); display: flex; align-items: center; gap: 6px; }
@@ -1282,6 +1298,38 @@
             <button class="btn btn-ghost" data-act="closeBox">返回</button>
           </div></div>`;
     }
+    // ---------- 👉 下一步：轮到你 / 等会员 ----------
+    // 轮到你 = 待审核，或单独包裹待发货（没暂停）；随单发送的待发货是等会员下一张单，打包清单会处理
+    const needsMe = w => w.status === "claimed" || (w.status === "approved" && w.delivery === "separate" && w.hold !== true);
+    function whoOf(w) {
+      if (w.hold && OPEN_ST.includes(w.status)) return ["hold", "⏸️ 暂停中"];
+      if (w.status === "unclaimed") return ["wait", "⏳ 等会员领取"];
+      if (w.status === "claimed") return ["me", "👉 轮到你：审核"];
+      if (w.status === "approved") return w.delivery === "separate" ? ["me", "👉 轮到你：寄出"] : ["wait", "📦 等会员下单"];
+      if (w.status === "shipped") return ["wait", "🚚 等会员收货"];
+      return null;
+    }
+    function nextHTML(w) {
+      if (w.hold && OPEN_ST.includes(w.status)) return "";   // 暂停中：上面的 ⏸️ 提示条已经写了
+      const sep = w.delivery === "separate";
+      let cls = "", t = "", d = "";
+      if (w.status === "unclaimed") {
+        const end = deadlineOf(w), left = end ? Math.ceil((end - Date.now()) / 86400000) : null;
+        cls = "wait"; t = "⏳ 等会员领取";
+        d = end ? `领取期限 ${fmtDate(end)}（${left > 0 ? (left <= 7 ? "⚠️ " : "") + "剩 " + left + " 天" : "已过期，系统会自动作废"}）` : "";
+      } else if (w.status === "claimed") {
+        cls = "me"; t = "👉 轮到你：审核";
+        d = sep ? "确认地址后审核通过，再寄出并填运单号" : "审核通过后，会员下一张单打包时会一起寄出";
+      } else if (w.status === "approved") {
+        if (sep) { cls = "me"; t = "👉 轮到你：寄出并填运单号"; d = "单独包裹要自己寄，寄出后按「标记已发货」"; }
+        else { cls = "wait"; t = "📦 等会员下一张订单"; d = (w.linkedOrder ? `📌 指定随 #${esc(w.linkedOrder)} · ` : "") + "打包时会提醒放进去，勾了自动变「已发货」"; }
+      } else if (w.status === "shipped") {
+        cls = "wait"; t = "🚚 已寄出，等会员确认收到";
+        d = toDate(w.shippedAt) ? `${fmtDate(plusDays(toDate(w.shippedAt), PRIZE_AUTO_COMPLETE_DAYS))} 会自动完成` : "";
+      } else return "";
+      return `<div class="pz-next ${cls}"><b>${t}</b>${d ? `<span>${d}</span>` : ""}</div>`;
+    }
+
     // ---------- 📌 ⏸️ 📝 详情顶部提示条 ----------
     function flagsHTML(w) {
       const n = pzNotes[w.id], out = [];
@@ -1304,6 +1352,8 @@
       const html = [
         sec("📦 寄送", [
           open && w.delivery !== "separate" ? B("pin", w.linkedOrder ? "📌 改指定的订单" : "📌 指定随哪一张订单寄") : "",
+          st === "unclaimed" ? B("shipBox", "🚚 先填运单号") : "",
+          st === "approved" && w.delivery !== "separate" ? B("shipBox", "🚚 手动标记已发货（不经打包清单）") : "",
           open ? (w.hold ? B("resume", "▶️ 继续寄出") : B("hold", "⏸️ 暂停寄出")) : "",
           open ? B("switchDlv", `🔁 改为${DLV[w.delivery === "separate" ? "withOrder" : "separate"]}`) : "",
           open ? mergeBtnHTML(w) : "",
@@ -1427,9 +1477,10 @@
 
     function renderList() {
       document.querySelectorAll("#tabs button").forEach(b => {
-        const n = wins.filter(w => w.status === b.dataset.tab).length;
+        const inTab = wins.filter(w => w.status === b.dataset.tab), n = inTab.length;
         const urgent = b.dataset.tab === "claimed" || b.dataset.tab === "approved";
-        b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + (urgent || n ? ` <span class="cnt ${urgent && n ? "" : "zero"}">${n}</span>` : "");
+        const mine = inTab.filter(needsMe).length;   // 红色只算「轮到你」的；随单等会员下单的不算
+        b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + (urgent || n ? ` <span class="cnt ${urgent && mine ? "" : "zero"}">${n}</span>` : "");
       });
       const q = $("search").value.trim().toLowerCase().replace(/^#/, "");
       let list = q
@@ -1463,9 +1514,10 @@
         const end = w.status === "unclaimed" ? deadlineOf(w) : null;
         const days = end ? Math.ceil((end - Date.now()) / 86400000) : null;
         const soon = days !== null && days <= 7;
-        return `<button type="button" class="pz-row${w.id === selId ? " on" : ""}${inB ? " in-b" : ""}${soon ? " soon" : ""}" data-sel="${esc(w.id)}">
+        const who = whoOf(w);
+        return `<button type="button" class="pz-row${w.id === selId ? " on" : ""}${inB ? " in-b" : ""}${soon ? " soon" : ""}${needsMe(w) ? " me" : ""}" data-sel="${esc(w.id)}">
           ${thumbHTML(w.prizeImage)}
-          <span class="t"><b>${esc(w.prizeName)}</b><small>${inB ? "" : esc(m.name || "(资料不存在)") + (w.drawMonth ? " · " : "")}${w.drawMonth ? esc(w.drawMonth) : ""}</small></span>
+          <span class="t"><b>${esc(w.prizeName)}</b><small>${inB ? "" : esc(m.name || "(资料不存在)") + (w.drawMonth ? " · " : "")}${w.drawMonth ? esc(w.drawMonth) : ""}</small>${who ? `<span class="who ${who[0]}">${who[1]}</span>` : ""}</span>
           <span class="r">${soon ? `<span class="left${days <= 0 ? " out" : ""}">⏰ ${days > 0 ? "剩 " + days + " 天" : "已过期"}</span><br>` : ""}<span class="tag ${ST_TAG[w.status] || ""}">${ST[w.status] || w.status}</span><br>
             <span class="flags">${w.hold && OPEN_ST.includes(w.status) ? "⏸️" : ""}${w.linkedOrder && OPEN_ST.includes(w.status) ? "📌" : ""}${(pzNotes[w.id] || {}).text ? "📝" : ""}</span>${w.bundleId && !inB ? "🔗 " : ""}${w.delivery === "separate" ? "🚚" : "📦"} ${redeemCode(w.id)}</span>
         </button>`;
@@ -1485,20 +1537,17 @@
         const m = members[w.uid] || {};
         let body = "";
         // 平常用的按钮留在外面；合并、改配送、延长、取消等不常用的收进下面「⚙️ 进阶操作」
+        // 等会员的（待领取、随单待发货）不放运单号表格；真的要先填 / 手动寄出，在「⚙️ 进阶操作」
         if (w.status === "unclaimed") {
-          const end = deadlineOf(w);
-          const left = end ? Math.ceil((end - Date.now()) / 86400000) : null;
-          body = `<div class="meta deadline${left !== null && left <= 7 ? " soon" : ""}">⏰ 领取期限 ${end ? fmtDate(end) : "-"}${left !== null ? `（${left > 0 ? "剩 " + left + " 天" : "已过期，系统会自动作废"}）` : ""}</div>
-            ${shipForm(w, `<button class="btn btn-ghost" data-act="saveShip">💾 保存运单号</button>`)}`;
+          body = "";
         } else if (w.status === "claimed") {
           body = `${addrBox(w)}
             ${shipForm(w, `<button class="btn btn-ok" data-act="approve">✔ 审核通过（稍后发货）</button>
               <button class="btn btn-primary" data-act="ship">🚚 通过并标记已发货</button>`)}`;
         } else if (w.status === "approved") {
-          body = `${addrBox(w)}${shipForm(w, `<button class="btn btn-primary" data-act="ship">🚚 标记已发货</button>`)}`;
+          body = w.delivery === "separate" ? `${addrBox(w)}${shipForm(w, `<button class="btn btn-primary" data-act="ship">🚚 标记已发货</button>`)}` : "";
         } else if (w.status === "shipped") {
           body = `${shipInfo(w)}${addrBox(w)}
-            <div class="meta">会员还没按「确认收到」${toDate(w.shippedAt) ? `，${fmtDate(plusDays(toDate(w.shippedAt), PRIZE_AUTO_COMPLETE_DAYS))} 会自动完成` : ""}</div>
             <div class="actions">
               <button class="btn btn-ghost" data-act="editShip">✏️ 修改运单号</button>
             </div>`;
@@ -1526,6 +1575,7 @@
               </div>
               <code class="rno">${redeemCode(w.id)}</code>
             </div>
+            ${nextHTML(w)}
             ${flagsHTML(w)}
             ${bundleHTML(w)}
             ${body}
@@ -1623,6 +1673,11 @@
       if (act === "doMerge") { await doMerge(w, item); return; }
       // ---------- ⚙️ 进阶操作 ----------
       if (act === "pin") { await pinBox(item, e.target, w); return; }
+      if (act === "shipBox") {
+        const btn = w.status === "unclaimed" ? `<button class="btn btn-ghost" data-act="saveShip">💾 保存运单号</button>` : `<button class="btn btn-primary" data-act="ship">🚚 标记已发货</button>`;
+        openBox(item, e.target, `<div class="inline-box" data-mode="ship">${shipForm(w, btn + `<button class="btn btn-ghost" data-act="closeBox">取消</button>`)}</div>`);
+        return;
+      }
       if (act === "doPin") { await doPin(item, w); return; }
       if (act === "unpin") {
         if (!confirm(`取消指定订单 #${w.linkedOrder}？之后这件会出现在这位会员的任何一包。`)) return;

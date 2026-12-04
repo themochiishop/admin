@@ -151,8 +151,9 @@
           readyWinners().catch(() => []),
         ]);
         const list = s.docs.map(d => d.data());
-        const a = list.filter(p => p.status === "claimed").length, b = list.length - a, r = ready.length;
-        const parts = [r && `${r} 位得奖者已绑定，等你发奖`, a && `${a} 笔会员已领取，待审核`, b && `${b} 笔待发货`].filter(Boolean);
+        // 待发货只算单独包裹（没暂停）；随单发送的等会员下一张单，打包清单会处理（2026-12-04）
+        const a = list.filter(p => p.status === "claimed").length, b = list.filter(p => p.status === "approved" && p.delivery === "separate" && p.hold !== true).length, r = ready.length;
+        const parts = [r && `${r} 位得奖者已绑定，等你发奖`, a && `${a} 笔会员已领取，待审核`, b && `${b} 笔单独包裹待寄出`].filter(Boolean);
         $("prizeAlert").innerHTML = `<b>🏆 中奖奖品</b><span>${parts.join(" · ")}</span><span class="go">去处理 ➔</span>`;
         $("prizeAlert").classList.toggle("hidden", !parts.length);
       } catch (e) { console.warn("prize alert", e); }
