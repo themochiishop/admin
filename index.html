@@ -942,7 +942,7 @@
         if (c.rShip) parts.push(`兑换奖品待发货 ${c.rShip}`);
         if (c.pReady) parts.push(`得奖者已绑定待发奖 ${c.pReady}`);
         if (c.pClaimed) parts.push(`中奖奖品待审核 ${c.pClaimed}`);
-        if (c.pShip) parts.push(`中奖奖品待发货 ${c.pShip}`);
+        if (c.pShip) parts.push(`中奖奖品待寄出（单独包裹）${c.pShip}`);
         link.title = n ? parts.join(" · ") : "兑换审核（目前没有待处理的要求）";
       }
       if (canR) onSnapshot(query(collection(db, "redemptions"), where("status", "in", ["pending", "approved", "problem"])), snap => {
@@ -960,7 +960,7 @@
       onSnapshot(query(collection(db, "prizeWins"), where("status", "in", ["claimed", "approved"])), snap => {
         const list = snap.docs.map(d => d.data());
         c.pClaimed = list.filter(p => p.status === "claimed").length;
-        c.pShip = list.filter(p => p.status === "approved").length;
+        c.pShip = list.filter(p => p.status === "approved" && p.delivery === "separate" && p.hold !== true).length;   // 随单发送的等会员下单，不算（2026-12-04）
         show();
       }, e => console.warn("prizeWins alert", e));
       // 得奖者已注册并绑定中奖订单、还没发奖（每 10 分钟重新检查一次）
