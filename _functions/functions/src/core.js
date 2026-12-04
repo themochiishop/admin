@@ -19,7 +19,7 @@ const S = {
   READY: "ready_to_pack",         // 订单确认，待打包
   PACKED: "packed",               // 已打包
   SHIPPED: "shipped",             // 已寄出
-  COMPLETED: "completed",         // 已完成（会员确认收货 / 寄出 14 天后自动完成）
+  COMPLETED: "completed",         // 已完成（会员确认收货 / 寄出 7 天后自动完成）
   CANCELLED: "cancelled",         // 已取消（不退分）
   REFUNDED: "refunded",           // 已取消并退分
 };
@@ -981,7 +981,7 @@ function fmtMy(msv) {
 }
 
 // 每日：逾期 → 待管理员审核；到期前提醒。不删除、不扣分、不没收
-// 兑换记录变成「已完成」（会员按确认收货，或 Apps Script 寄出 14 天后自动完成）→ 迎新礼也改成已完成
+// 兑换记录变成「已完成」（会员按确认收货，或寄出 7 天后自动完成）→ 迎新礼也改成已完成
 async function markReceived(db, red, redId, ctx = {}) {
   if (!red || red.newMember !== true || red.status !== "completed" || !red.nmrId) return { skipped: true };
   const ref = db.collection(COL.rewards).doc(red.nmrId);

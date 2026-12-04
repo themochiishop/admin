@@ -43,8 +43,8 @@ const POINTS_PER_RM = 1;     // MS_POINTS_PER_RM
 const PENDING_DAYS = 14;     // MS_PENDING_DAYS
 const TIER_WINDOW_DAYS = 365;
 const EXPIRY_MONTHS = 12;    // MS_EXPIRY_MONTHS（前台 common.js EXPIRY_MONTHS 也是 12）
-const AUTO_COMPLETE_DAYS = 14;        // 兑换发货后自动完成
-const PRIZE_AUTO_COMPLETE_DAYS = 14;  // 中奖发货后自动完成
+const AUTO_COMPLETE_DAYS = 7;         // 兑换发货后自动完成（2026-12-04：14 → 7 天）
+const PRIZE_AUTO_COMPLETE_DAYS = 7;   // 中奖发货后自动完成（2026-12-04：14 → 7 天）
 const PRIZE_CLAIM_DAYS = 30;          // 中奖领取期限（没有 expiresAt 时）
 const DEFAULT_TIERS = [
   { id: "mochii",  label: "Mochii 会员", minSpend: 0,    multiplier: 1,   birthday: 88  },
@@ -460,14 +460,14 @@ async function daily(db, ctx = {}) {
     }
     for (const uid of uids) if (await expireFor(db, ctx, uid)) r.expired++;
   }
-  // ⑤ 兑换发货满 14 天 → 自动完成
+  // ⑤ 兑换发货满 7 天 → 自动完成
   for (const d of (await db.collection("redemptions").where("status", "==", "shipped").get()).docs) {
     const at = toMs(d.data().shippedAt);
     if (at != null && now - at >= AUTO_COMPLETE_DAYS * DAY) {
       await d.ref.update({ status: "completed", completedAt: ts(now), autoCompleted: true }); r.redeemDone++;
     }
   }
-  // ⑥ 中奖：发货满 14 天自动完成；超过领取期限作废
+  // ⑥ 中奖：发货满 7 天自动完成；超过领取期限作废
   for (const d of (await db.collection("prizeWins").where("status", "in", ["unclaimed", "shipped"]).get()).docs) {
     const x = d.data();
     if (x.status === "shipped") {
