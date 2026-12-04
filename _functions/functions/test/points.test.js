@@ -242,7 +242,11 @@ test("每日：等级到期保级 / 降级、消费滑出 365 天、过期、兑
     "pointsLedger/e": { uid: "x", delta: 70, availableAt: ts(old.getTime()), createdAt: ts(old.getTime()) },
     "redemptions/s1": { status: "shipped", shippedAt: ts(T0 - 15 * DAY) },
     "redemptions/s2": { status: "shipped", shippedAt: ts(T0 - 2 * DAY) },
+    "redemptions/s3": { status: "shipped", shippedAt: ts(T0 - 7 * DAY - 60000) },   // 刚满 7 天 → 完成
+    "redemptions/s4": { status: "shipped", shippedAt: ts(T0 - 6 * DAY) },           // 6 天 → 还没
     "prizeWins/p1": { status: "shipped", shippedAt: ts(T0 - 20 * DAY) },
+    "prizeWins/p4": { status: "shipped", shippedAt: ts(T0 - 8 * DAY) },
+    "prizeWins/p5": { status: "shipped", shippedAt: ts(T0 - 6 * DAY) },
     "prizeWins/p2": { status: "unclaimed", expiresAt: ts(T0 - DAY) },
     "prizeWins/p3": { status: "unclaimed", createdAt: ts(T0 - 10 * DAY) } });
   const r = await pt.daily(db, ctx());
@@ -253,8 +257,10 @@ test("每日：等级到期保级 / 降级、消费滑出 365 天、过期、兑
   assert.equal(db.data.get("pointsLedger/expire_x_2026-11-20").delta, -70);
   assert.equal(db.data.get("redemptions/s1").status, "completed"); assert.equal(db.data.get("redemptions/s2").status, "shipped");
   assert.equal(db.data.get("prizeWins/p1").status, "completed");
+  assert.equal(db.data.get("redemptions/s3").status, "completed"); assert.equal(db.data.get("redemptions/s4").status, "shipped");
+  assert.equal(db.data.get("prizeWins/p4").status, "completed"); assert.equal(db.data.get("prizeWins/p5").status, "shipped");
   assert.equal(db.data.get("prizeWins/p2").status, "cancelled"); assert.equal(db.data.get("prizeWins/p3").status, "unclaimed");
-  assert.deepEqual([r.tierExpired, r.windowOut, r.expired, r.redeemDone, r.prizeDone, r.prizeExpired], [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([r.tierExpired, r.windowOut, r.expired, r.redeemDone, r.prizeDone, r.prizeExpired], [1, 1, 1, 2, 2, 1]);
   const r2 = await pt.daily(db, ctx());                            // 同一天再跑：不重复
   assert.deepEqual([r2.windowOut, r2.expired, r2.redeemDone], [0, 0, 0]);
   db.data.set("pointsMeta/engine", { on: false }); pt._reset();
