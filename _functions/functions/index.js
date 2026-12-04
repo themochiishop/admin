@@ -156,7 +156,7 @@ exports.nmOnOrderWritten = onDocumentWritten({ document: "orders/{orderNo}", reg
     catch (e) { logger.error("nmOnOrderWritten", event.params.orderNo, e); }
   });
 
-// 会员按「确认收货」/ 寄出 14 天后自动完成：迎新礼也改成已完成
+// 会员按「确认收货」/ 寄出 7 天后自动完成：迎新礼也改成已完成
 exports.nmOnRedemptionWritten = onDocumentWritten({ document: "redemptions/{id}", region: DB_REGION },
   async event => {
     const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
