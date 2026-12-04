@@ -609,7 +609,7 @@
               ["审核人员", r.reviewedAt ? `${esc(who(r.reviewedBy, "approve"))} · ${fmt(r.reviewedAt)}` : "-"],
               ["打包确认", r.packedAt ? `${esc(who(r.packedBy, "packed"))} · ${fmt(r.packedAt)}` : "-"],
               ["寄送确认", r.shippedAt ? `${esc(who(r.shippedBy, "shipped"))} · ${fmt(r.shippedAt)}` : "-"],
-              ["签收", r.completedAt ? `${fmt(r.completedAt)} · ${r.receivedBy === "auto" ? "寄出 14 天后自动完成" : r.receivedBy === "member" ? "会员确认收货" : esc(r.receivedBy || "")}` : "-"],
+              ["签收", r.completedAt ? `${fmt(r.completedAt)} · ${r.receivedBy === "auto" ? "寄出 7 天后自动完成" : r.receivedBy === "member" ? "会员确认收货" : esc(r.receivedBy || "")}` : "-"],
               ["取消", r.cancelledAt ? `${esc(who(r.cancelledBy, "cancel", "cancelRefund", "reject", "memberCancel"))} · ${fmt(r.cancelledAt)}${r.cancelReason ? " · " + esc(r.cancelReason) : ""}` : "-"],
             ])}
           </details>

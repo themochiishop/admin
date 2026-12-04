@@ -432,7 +432,7 @@
 
     const DLV = { withOrder: "📦 随单发送", separate: "🚚 单独包裹" };
     const PRIZE_CLAIM_DAYS = 30;          // 领取期限（和 prize-watch.gs 的 MS_PRIZE_CLAIM_DAYS 一致）
-    const PRIZE_AUTO_COMPLETE_DAYS = 14;  // 发货后自动完成（和 prize-watch.gs 一致）
+    const PRIZE_AUTO_COMPLETE_DAYS = 7;   // 发货后自动完成（和后端 points.js 一致；2026-12-04：14 → 7 天）
     const MY_STATES = ["Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang",
       "Sabah", "Sarawak", "Selangor", "Terengganu", "W.P. Kuala Lumpur", "W.P. Labuan", "W.P. Putrajaya"];
     const p2 = n => String(n).padStart(2, "0");

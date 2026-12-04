@@ -463,7 +463,7 @@
             <div class="actions"><button class="btn btn-ok" data-act="complete">✔ 手动标记完成</button></div>`;
             return `<div class="item" data-id="${esc(r.id)}">${head(r, dlvTag(r))}${body}</div>`;
           }
-          const autoAt = toDate(r.shippedAt) ? new Date(toDate(r.shippedAt).getTime() + 14 * 86400000) : null;
+          const autoAt = toDate(r.shippedAt) ? new Date(toDate(r.shippedAt).getTime() + 7 * 86400000) : null;   // 发货 7 天后自动完成（和后端一致）
           body = `
             ${shipInfo(r)}${addrBox(r)}
             <div class="meta">会员还没确认收货${autoAt ? `，${fmtDate(autoAt)} 会自动完成` : ""}</div>
