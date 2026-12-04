@@ -230,12 +230,16 @@ export function autoReload(keys, liveSig, pageSig, reload, scope) {
   onLive(keys, () => { clearTimeout(timer); timer = setTimeout(check, 1500); });
 }
 
+// 🏆 中奖奖品「轮到店主」：待审核，或单独包裹待发货（没暂停）
+export const prizeShipByMe = p => p.status === "approved" && p.delivery === "separate" && p.hold !== true;
+export const prizeNeedsMe = p => p.status === "claimed" || prizeShipByMe(p);
 // 待处理的数字（侧边栏、总览共用同一套算法）
 export const liveCount = {
   rPending: () => live.redeem && live.redeem.filter(r => r.newMember !== true && r.status === "pending").length,
   rShip: () => live.redeem && live.redeem.filter(r => r.newMember !== true && r.kind === "gift" && (r.status === "approved" || r.status === "problem")).length,
   pClaimed: () => live.prize && live.prize.filter(p => p.status === "claimed").length,
-  pShip: () => live.prize && live.prize.filter(p => p.status === "approved").length,
+  // 中奖待发货：只算单独包裹（没暂停）；随单发送的是等会员下一张单，打包清单会处理，不算待处理（2026-12-04）
+  pShip: () => live.prize && live.prize.filter(prizeShipByMe).length,
   feed: () => live.feed && live.feed.length,
   reports: () => live.reports && new Set(live.reports.map(r => r.targetKey)).size,
   nm: () => live.nm && live.nm.length,
@@ -249,7 +253,7 @@ function setBadge(id, n) {
 }
 function paintBadges() {
   if (badgeKeys.has("redeem")) setBadge("redeemBadge", live.redeem && liveCount.rPending() + liveCount.rShip());
-  if (badgeKeys.has("prize")) setBadge("prizeBadge", live.prize && live.prize.length);
+  if (badgeKeys.has("prize")) setBadge("prizeBadge", live.prize && live.prize.filter(prizeNeedsMe).length);
   if (badgeKeys.has("feed")) setBadge("feedBadge", live.feed && live.reports && live.feed.length + liveCount.reports());
   if (badgeKeys.has("nm")) setBadge("nmBadge", live.nm && live.nm.length);
   updateSideDot();
@@ -302,7 +306,7 @@ export async function refreshPrizeBadge() {
   if (badgeKeys.has("prize")) return paintBadges();
   try {
     const snap = await getDocs(query(collection(db, "prizeWins"), where("status", "in", ["claimed", "approved"])));
-    const n = snap.size;
+    const n = snap.docs.filter(d => prizeNeedsMe(d.data())).length;
     el.textContent = n > 99 ? "99+" : n;
     el.hidden = !n;
   } catch (e) { console.warn("prize badge", e); }
