@@ -463,6 +463,9 @@
         setFlash: "🟢 扫描闪色", flashInfo: "绿 = 没问题　粉红 = 有东西要放　红两下 = 出错",
         setVol: "🔊 扫描声音", volInfo: "听不到时，也要调高 PDA 的「媒体音量」", volMid: "中", volLoud: "大",
         usedTrk: (no, o) => `⛔ ${no} 已经用在 …${o}，没有填进来`, queued: x => `⏳ 保存中，先记住 ${x}`, queueDrop: "⚠️ 上一包没保存成功，刚扫的请等一下再扫", savingB: "⏳ 保存中…（可以先扫下一单）",
+        otherDone: (b, tm) => `⛔ 这一包已经由${b ? " " + b + " " : "别台手机"}打包${tm ? "（" + tm + "）" : ""}`, heldDrop: n => `⛔ 这一包已打包，先扫的 ${n} 已清掉，请重扫`,
+        newH: "📅 已经是新的一场了", newOld: "现在的清单：", newLeft: n => `还有 ${n} 包没打包`, newNew: "新的一场：", newGo: "换到新的一场", newKeep: "先保留现在的", fLeft: "⏳ 还没打包", camBoth: x => `✅ 订单 …${x}，再对准运单号条码`,
+        finSave: "💾 保存这一包，再收工", finAnyway: "不管这一包，继续收工",
         goods: n => `⛔ ${n} 是商品条码，不是运单号`, queuedF: x => `⏳ 先记住 ${x}，马上处理`, trkLock: "要手动改运单号，请先按 ⌨️ 打开键盘", bigEdit: "✏️ 修改中", closeFirst: "请先关掉这个窗口再扫",
         swapH: "⚠️ 扫到另一个运单号", swapOld: "现在：", swapNew: "刚扫：", swapKeep: "保留现在的", swapGo: "换成刚扫的",
         restored: "↩️ 已恢复还没保存的一包", autoSave: "没有东西要放，自动保存", netH: "📶 没保存成功", netB: "网络断了，或系统没有回应。资料还在，不用重新扫。", netRetry: "🔄 再保存一次",
@@ -531,6 +534,9 @@
         setFlash: "🟢 Scan flash", flashInfo: "Green = OK, pink = items to add, red twice = error",
         setVol: "🔊 Scan sound", volInfo: "Can't hear it? Turn up the MEDIA volume too", volMid: "Medium", volLoud: "Loud",
         usedTrk: (no, o) => `⛔ ${no} already used on …${o}, not filled in`, queued: x => `⏳ Saving, will open ${x} next`, queueDrop: "⚠️ Last parcel not saved, please rescan later", savingB: "⏳ Saving… (you can scan the next order)",
+        otherDone: (b, tm) => `⛔ Already packed${b ? " by " + b : " on another phone"}${tm ? " (" + tm + ")" : ""}`, heldDrop: n => `⛔ Already packed. ${n} was cleared, please rescan it`,
+        newH: "📅 A new session has started", newOld: "Current list:", newLeft: n => `${n} parcel(s) not packed`, newNew: "New session:", newGo: "Switch to the new session", newKeep: "Keep the current list", fLeft: "⏳ Not packed", camBoth: x => `✅ Order …${x}, now aim at the tracking barcode`,
+        finSave: "💾 Save this parcel, then finish", finAnyway: "Ignore it and finish",
         goods: n => `⛔ ${n} is a product barcode, not a tracking no.`, queuedF: x => `⏳ Will open ${x} next`, trkLock: "To type the tracking no., tap ⌨️ first", bigEdit: "✏️ Editing", closeFirst: "Close this window before scanning",
         swapH: "⚠️ Different tracking no. scanned", swapOld: "Current:", swapNew: "Scanned:", swapKeep: "Keep current", swapGo: "Use the new one",
         restored: "↩️ Restored the unsaved parcel", autoSave: "Nothing to add, saving", netH: "📶 Not saved", netB: "Network is down or the system didn't respond. Your data is still here.", netRetry: "🔄 Save again",
@@ -694,7 +700,7 @@
       if (wakeOn && Date.now() > wakeUntil) { wakeOn = false; wakeDrop(); toast(t("wakeIdleToast", wakeMin)); }
       paintWake();
     }, 20000);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wakeGet(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeGet(); checkRange(); } });
     document.addEventListener("pointerdown", () => wakeTouch(), { passive: true });
 
     // ---------- ⌨️ 跳出键盘时：整页缩到键盘上面（扫描框在下面才不会被盖住）----------
@@ -869,14 +875,16 @@
       paintSess();
       $("rangeInfo").textContent = t("rangeInfo", fmtT(range.from), fmtT(range.to));
       // 清单
-      const F = { all: [t("fAll"), rows.length], todo: [t("fTodo"), nTodo], none: [t("fNone"), rows.filter(r => r.st === "none" || r.st === "other").length], done: [t("fDone"), `${nDoneR}/${inR.length}`] };
+      const nLeft = rows.filter(r => !r.p.done).length;
+      const F = { all: [t("fAll"), rows.length], left: [t("fLeft"), nLeft], todo: [t("fTodo"), nTodo], none: [t("fNone"), rows.filter(r => r.st === "none" || r.st === "other").length], done: [t("fDone"), `${nDoneR}/${inR.length}`] };
       $("chips").innerHTML = Object.entries(F).map(([k, [tx, n]]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}${k === "done" && full ? " full" : ""}">${esc(tx)} ${n}</button>`).join("");
       // 扫描页：全部打包好就显示提示；刚刚完成最后一包时响一声
       $("allDone").hidden = !full;
       if (full) $("allDone").innerHTML = `${esc(t("allDone", nDoneR, inR.length))}<small>${esc(shift ? t("allDoneFin") : t("allDoneSub"))}</small>`;
       if (full && wasAllDone === false) { beep("ok"); toast(t("allDone", nDoneR, inR.length)); }
       wasAllDone = loaded ? full : null;
-      const list = rows.filter(r => filter === "all" || r.st === filter || (filter === "none" && r.st === "other"));
+      const list = rows.filter(r => filter === "all" || (filter === "left" && !r.p.done) || r.st === filter || (filter === "none" && r.st === "other"))
+        .sort((x, y) => !!x.p.done - !!y.p.done);   // 已打包的排到最下面
       const chip = (i, w) => `<i${w ? ' class="w"' : ""}>${i.icon} ${esc(tr(i, "prep") || tr(i, "title"))}${w ? " ⚠️" : ""}</i>`;
       $("list").innerHTML = !list.length ? `<div class="empty">${esc(all.length ? t("noneHere") : t("noOrders"))}</div>` : list.map(r => {
         const p = r.p, w = warns(p);
@@ -960,6 +968,7 @@
       sel = { p, on: new Set(c.filter(i => !(i.kind === "card" && i.level !== "must")).map(i => i.id)), ship: { carrier: "", trackingNo: "", trackingUrl: "", photo: "" }, needTrk: true, needPh: store.get("pkNoPhoto") !== ymd(new Date()), view, redo: false, urlEdit: false, nmSkip: null, nmAsk: null };
       if (!view && heldTrk && modeOf(p) !== "view") { const h = heldTrk; heldTrk = ""; fillTracking(h); }
       showSel(true);
+      if (!view && heldTrk) { const h = heldTrk; heldTrk = ""; beep("bad"); badHint(t("heldDrop", h)); }   // 这一包已打包：先扫的运单号作废
     }
     function startEdit() {
       if (!sel) return;
@@ -1121,8 +1130,8 @@
     const unsaved = () => !!sel && !busy && mode() !== "view" &&
       (sel.redo ? !!sel.base && (sel.ship.trackingNo !== sel.base.trk || sel.ship.photo !== sel.base.photo) : !!(sel.ship.trackingNo || sel.ship.photo));
     // 按钮：[文字, 样式, 要做的事]；弹窗开着时再扫，只响错误声，不会误按
-    function askBox(h, body, btns) {
-      beep("bad"); $("q").blur();
+    function askBox(h, body, btns, quiet) {
+      if (!quiet) beep("bad"); $("q").blur();
       $("askH").textContent = h; $("askBody").innerHTML = body; $("askBtns").innerHTML = "";
       btns.forEach(([tx, cls, fn]) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = tx;
         x.onclick = () => { $("askModal").hidden = true; if (fn) fn(); focusQ(); }; $("askBtns").appendChild(x); });
@@ -1157,9 +1166,36 @@
       openParcel(p); Object.assign(sel, { ship: d.ship, on: new Set(d.on), needTrk: d.needTrk, needPh: d.needPh });
       showSel(false); toast(t("restored"));
     }
+    // 📅 页面开着过夜：已经是新的一场，问要不要换（同一场只问一次）
+    let askedLive = 0;
+    function checkRange() {
+      if (!loaded || !range || range.mode !== "live" || document.visibilityState !== "visible" || saving || finding || unsaved()) return;
+      if ([...document.querySelectorAll(".modal2")].some(x => !x.hidden)) return;
+      const lr = liveRange(); if (lr.from <= range.from || askedLive === lr.from) return;
+      askedLive = lr.from;
+      const left = all.filter(x => !x.done && !x.outside).length;
+      askBox(t("newH"), `<div class="unsp">${esc(t("newOld"))} <b>${esc(rangeLabel(range))}</b>${left ? `<div class="mis">${esc(t("newLeft", left))}</div>` : ""}${esc(t("newNew"))} <b>${esc(rangeLabel({ mode: "live", ...lr }))}</b></div>`, [
+        [t("newGo"), "go gn", () => { range = { mode: "live", ...lr }; store.set("pkRange", JSON.stringify({ ...range, day: ymd(new Date()) })); paintRange(); idle(); load(); }],
+        [t("newKeep"), "go ghost"]], true);
+    }
+    setInterval(checkRange, 5 * 60000);
     let saving = false, scanQ = [];   // 保存中扫到的：先记住，保存好再处理
     // 一次只处理一个：正在开工 / 查单 / 保存时扫到的先排队，不会粘在一起或漏掉
     let finding = false;
+    // 先打开，同时在背后查最新状态：别台手机已经打包了就停下来（查不到不影响打包）
+    async function checkFresh(no) {
+      await refreshOne(no);
+      const x = all.find(y => y.orderNo === no);
+      if (!x || saving || !sel || sel.p.orderNo !== no || sel.p.done || sel.p === x) return;
+      if (!x.done) {   // 还没打包：换成最新资料；要放的东西有变才重画
+        const ids = p => left(p).map(i => i.id).sort().join(), same = ids(sel.p) === ids(x), old = new Set(left(sel.p).map(i => i.id));
+        sel.p = x;
+        if (!same) { canLeft(x).filter(i => !old.has(i.id) && !(i.kind === "card" && i.level !== "must")).forEach(i => sel.on.add(i.id)); showSel(false); }
+        return;
+      }
+      dropDraft(); openParcel(x, true); render(); beep("bad");
+      const pk = x.packed || {}; badHint(t("otherDone", pk.byName || (pk.by || "").split("@")[0] || "", pk.at ? fmtT(pk.at) : ""));
+    }
     async function find(raw) {
       const q = String(raw || "").trim(); $("q").value = "";
       if (!q) return;
@@ -1200,7 +1236,7 @@
       if (unsaved()) { askUnsaved(p ? p.orderNo : n, () => find(q)); return; }
       if (!p && n.length >= 4 && !isOrderNo(n)) { const m = all.filter(x => x.orderNo.endsWith(n)); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("tailMany", q, m.length)); }
       if (!p && !isOrderNo(n)) { const m = all.filter(x => (x.username || "").toLowerCase() === q.toLowerCase()); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("userMany", q, m.length)); }
-      if (p) { beep(canLeft(p).length ? "items" : "ok"); openParcel(p); return; }
+      if (p) { beep(canLeft(p).length ? "items" : "ok"); openParcel(p); if (!p.done) checkFresh(p.orderNo); return; }
       // 不在今天的时间段：问后端（任何一天的单都可以扫）
       sel = null; paintAct(); paintHint();
       $("result").innerHTML = `<div class="idle"><div class="big">🔎</div><b>${esc(t("searching"))}</b></div>`;
@@ -1416,6 +1452,15 @@
 
     // ---------- 🏁 收工 ----------
     function openFin() {
+      if (loaded && unsaved()) {
+        const m = missing();
+        askBox(t("unsH"), parcelBox(m), [...(m.length ? [] : [[t("finSave"), "go gn", () => save(finNow)]]),
+          [t("unsBack"), m.length ? "go" : "go ghost", () => tab("tabScan")], [t("finAnyway"), "linkbtn", finNow]]);
+        return;
+      }
+      finNow();
+    }
+    function finNow() {
       if (!loaded) return;
       if (!sess) { toast(t("finNoSess")); openStart(); return; }
       if (sessOthers.length) {   // 还有别人在打包：只结束自己这一段
@@ -1670,15 +1715,28 @@
       const wantTrk = !!(sel && mode() !== "view" && sel.needTrk && !sel.ship.trackingNo);
       $("camMsg").textContent = wantTrk ? t("camTrk") : t("camOrder");
       const video = $("video");
-      const done = text => { closeCam(); find(text); };
+      const done = async text => {
+        const tk = text === ordHit ? trkHit() : "";
+        closeCam(); await find(text);
+        if (tk && sel && sel.p.orderNo === text && mode() !== "view" && sel.needTrk && !sel.ship.trackingNo) await find(tk);
+      };
+      // 找订单号时，同一个画面里的运单号也一起记；刚好只有一个像运单号的才用（有几个就不猜）
+      const seen = new Set(); let ordHit = "", ordAt = 0;
+      const trkHit = () => { const c = [...seen].filter(x => looksTracking(x) && !isGoods(x) && guessCarrier(x) && !usedBy(x) && !all.some(y => y.orderNo === x)); return c.length === 1 ? c[0] : ""; };
       const okCode = s => !/^HTTPS?:/.test(s) && (noOk(s) || /^[A-Z0-9-]{8,40}$/.test(s));
       const isWanted = s => wantTrk ? !isOrderNo(s) && !(all.some(x => x.orderNo === s)) : isOrderNo(s) || all.some(x => x.orderNo === s);
       let firstSeen = 0;
       const pick = list => {
+        if (ordHit && Date.now() - ordAt > 3000) return ordHit;   // 3 秒内没看到运单号：先开订单
         const codes = list.map(norm).filter(okCode).filter(c => !(wantTrk && sel && c === sel.p.orderNo));
         if (!codes.length) return "";
         const good = codes.find(isWanted);
-        if (good) return good;
+        if (wantTrk) { if (good) return good; }
+        else {
+          codes.forEach(c => seen.add(c));
+          if (good && !ordHit) { ordHit = good; ordAt = Date.now(); beep("ok"); $("camMsg").textContent = t("camBoth", good.slice(-4)); }
+          if (ordHit) { const p = all.find(x => x.orderNo === ordHit); return trkHit() || (p && p.done) || Date.now() - ordAt > 3000 ? ordHit : ""; }
+        }
         if (!firstSeen) firstSeen = Date.now();
         return Date.now() - firstSeen > 1500 ? codes[0] : "";
       };
