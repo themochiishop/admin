@@ -467,7 +467,7 @@
         undone: n => `↩️ 已撤销：退回 ${n} 样`, undoneBy: (b, tm, n) => `↩️ ${b} · ${tm} 撤销了打包（退回 ${n} 样）`, undoWelcome: n => `\n\n⚠️ 这一包有 ${n} 份迎新礼已寄出，要到「新会员奖励」处理`, undoKept: n => `\n\nℹ️ ${n} 样会员已确认收到 / 已完成，没有退回`,
         claimHint: '🏆 非会员抽奖得主的奖品也要一起列出：<button type="button" class="btn-claim" data-claim="login">🔑 连接领奖追踪</button>（用你的 Google 账号登录一次，这台手机会记住）',
         claimDenied: e => `🏆 读不到领奖追踪的名单（${e}）：请店主到「👥 管理员」按「立即同步」，或确认登录的是对的账号。<button type="button" class="btn-claim" data-claim="switch">换账号</button>`,
-        noClaimLogin: "没有登录领奖追踪", claimPrize: "奖品", claimTitle: r => `领奖追踪「${r}」`, claimSub: "非会员得主", claimMemSub: "会员得主",
+        noClaimLogin: "没有登录领奖追踪", claimPrize: "奖品", claimTitle: r => `领奖追踪「${r}」`, claimSub: "非会员得主", claimMemSub: "会员得主", claimNoPrize: "⚠️ 网站中奖名单找不到这张单的奖品",
         claimMemWarn: "会员得奖：先到会员系统「🏆 中奖奖品」添加 / 发奖，才会出现在这里", claimMemTag: "⚠️ 先到中奖奖品发奖",
       },
       en: {
@@ -528,7 +528,7 @@
         undone: n => `↩️ Undone: ${n} item(s) returned`, undoneBy: (b, tm, n) => `↩️ Packing undone by ${b} · ${tm} (${n} item(s) returned)`, undoWelcome: n => `\n\n⚠️ ${n} welcome gift(s) in this parcel were shipped — handle them in New member rewards`, undoKept: n => `\n\nℹ️ ${n} item(s) already received / completed, not returned`,
         claimHint: '🏆 List prizes of non-member draw winners too: <button type="button" class="btn-claim" data-claim="login">🔑 Connect Claim tracking</button> (sign in once with your Google account; this phone remembers it)',
         claimDenied: e => `🏆 Can't read the Claim tracking list (${e}): ask the owner to press "Sync now" in 👥 Staff, or check you signed in with the right account. <button type="button" class="btn-claim" data-claim="switch">Switch account</button>`,
-        noClaimLogin: "Not signed in to Claim tracking", claimPrize: "Prize", claimTitle: r => `Claim "${r}"`, claimSub: "non-member winner", claimMemSub: "member winner",
+        noClaimLogin: "Not signed in to Claim tracking", claimPrize: "Prize", claimTitle: r => `Claim "${r}"`, claimSub: "non-member winner", claimMemSub: "member winner", claimNoPrize: "⚠️ Prize for this order not found on the website winners list",
         claimMemWarn: "Member winner: add / award it in Member system › 🏆 Prizes first, then it shows up here", claimMemTag: "⚠️ Award it in Prizes first",
       },
     };
@@ -1377,12 +1377,12 @@
           Object.entries(v).forEach(([bid, b]) => Object.entries((b && b.items) || {}).forEach(([k, x]) => {
             if (!x || x.removed || x.voided || x.shipped) return;
             const label = (b && b.label) || "", rank = x.rank || "";
-            claimItems.push({ kind: "claim", id: `${bid}|${k}`, bid, key: k, icon: "🏆", can: true,
+            claimItems.push({ kind: "claim", id: `${bid}|${k}`, bid, key: k, rank, icon: "🏆", can: true,
               title: T.zh.claimTitle(rank || T.zh.claimPrize), prep: `${label} ${rank || T.zh.claimPrize}`.trim(), sub: `${label}${b.title ? " · " + b.title : ""} · ${T.zh.claimSub}`, src: label,
               en: { title: T.en.claimTitle(rank || T.en.claimPrize), prep: `${label} ${rank || T.en.claimPrize}`.trim(), sub: `${label}${b.title ? " · " + b.title : ""} · ${T.en.claimSub}`, src: label },
               name: String(x.name || "").toLowerCase(), uname: String(x.name || ""), orderNo: x.orderNo || "" });
           }));
-          claimWarn = ""; await checkClaims();
+          claimWarn = ""; await checkClaims(); await namePrizes();
           $("claimHint").hidden = !claimWarn; $("claimHint").textContent = claimWarn;
           all.forEach(attachClaims); render(); if (sel) showSel(false);
         });
@@ -1421,6 +1421,42 @@
         console.warn("claims check", e);
         claimWarn = (lang === "en" ? "⚠️ Couldn't check 🏆 Claim tracking against the member system (backend pkAdmin not updated?): " : "⚠️ 领奖追踪的 🏆 没办法对照会员系统（后端 pkAdmin 还没更新？）：") + errText(e);
       }
+    }
+    // 🎁 领奖追踪只有名次（安慰奖 #2），实际奖品写在网站每月抽奖的中奖名单（每行：奖品 | 得主 | 订单号）
+    //   用订单号对应，换成奖品名称；对不到就保留名次并提醒，不用名字猜（同一位买家可能中过好几期）
+    const DRAW_SITE = "https://admin-status-c3bdb-default-rtdb.asia-southeast1.firebasedatabase.app/homepage/";   // 和 prizes.html 同一个，公开只读
+    function winnerRows(text) {
+      return String(text || "").split(/\n+/).map(l => l.split(/\s*\|\s*|\t+/).map(x => x.trim()))
+        .filter(c => c.length >= 3 && c[0] && c[2]).map(c => ({ prize: c[0], order: c[2].replace(/[\s#]/g, "").toUpperCase() }));
+    }
+    // 名单上的订单号可能遮住一部分（2612****JRX2）：长度一样、看得到的字都一样（至少 6 个）才算
+    function sameOrder(shown, no) {
+      if (!shown.includes("*")) return shown === no;
+      return shown.length === no.length && shown.replace(/\*/g, "").length >= 6 && [...shown].every((ch, i) => ch === "*" || ch === no[i]);
+    }
+    function prizeOf(rows, orderNo) {
+      const no = norm(orderNo); if (!no) return "";
+      const hit = [...new Set(rows.filter(r => sameOrder(r.order, no)).map(r => r.prize))];
+      return hit.length === 1 ? hit[0] : "";
+    }
+    async function namePrizes() {
+      if (!claimItems.length) return;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);   // 网络慢也不要卡住清单
+      try {
+        const get = async path => { const r = await fetch(DRAW_SITE + path + ".json", { signal: ac.signal }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+        const ids = Object.values((await get("drawIndex")) || {}).filter(x => x && x.id).map(x => encodeURIComponent(x.id));
+        // 只读中奖名单的文字（不读奖品图，省流量）
+        const texts = await Promise.all(ids.flatMap(id => ["w1", "w2", "w3", "winners"].map(k => get(`drawData/${id}/${k}`))));
+        const rows = texts.flatMap(winnerRows);
+        claimItems.forEach(c => {
+          const prize = prizeOf(rows, c.orderNo), sub = c.sub, enSub = c.en.sub;
+          if (!prize) { c.sub = `${T.zh.claimNoPrize} · ${sub}`; c.en = { ...c.en, sub: `${T.en.claimNoPrize} · ${enSub}` }; return; }
+          const add = x => c.rank ? `${c.rank} · ${x}` : x;
+          Object.assign(c, { title: prize, prep: prize, sub: add(sub), src: add(c.src) });
+          c.en = { ...c.en, title: prize, prep: prize, sub: add(enSub), src: add(c.en.src) };
+        });
+      } catch (e) { console.warn("claim prizes", e); }   // 读不到：照旧显示名次
+      clearTimeout(tm);
     }
     function loadScript(src) {
       return new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok();
