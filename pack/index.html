@@ -66,6 +66,7 @@
     .res-head { background: #db2777; color: #fff; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
     .res-head .hr { margin-left: auto; text-align: right; min-width: 0; }
     .res.ok, .res.none { border-color: #16a34a; } .res.ok .res-head, .res.none .res-head { background: #16a34a; }
+    .res.edit { border-color: #d97706; } .res.edit .res-head { background: #d97706; }
     .res.warn { border-color: #d97706; } .res.warn .res-head { background: #d97706; }
     .res.err { border-color: #dc2626; } .res.err .res-head { background: #dc2626; }
     .res-head .big { font-size: 1.45rem; font-weight: 900; line-height: 1.15; white-space: nowrap; flex-shrink: 0; }
@@ -238,6 +239,11 @@
     .unsp { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--amber-bg); color: var(--ink); font-size: .92rem; line-height: 1.7; } .unsp .no { font-family: monospace; font-size: 1.1rem; } .unsp .mis { color: var(--amber-tx); font-weight: 800; }
     .unsn { margin-top: 10px; color: var(--muted); font-size: .85rem; }
     .scanhint.bad { background: #dc2626 !important; color: #fff !important; font-weight: 800; }
+    #flash { position: fixed; inset: 0; z-index: 200; pointer-events: none; opacity: 0; box-sizing: border-box; border: 16px solid transparent; }
+    #flash.ok { background: rgba(34,197,94,.38); border-color: #16a34a; animation: fl .45s ease-out; }
+    #flash.items { background: rgba(236,72,153,.42); border-color: #db2777; animation: fl .6s ease-out; }
+    #flash.bad { background: rgba(220,38,38,.5); border-color: #dc2626; animation: fl .4s ease-out 2; }
+    @keyframes fl { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
     .modal2 h2 { font-size: 1.05rem; color: var(--ink); margin-bottom: 4px; }
     .opt { display: block; border: 2px solid var(--line2); border-radius: 12px; padding: 12px; margin-top: 10px; cursor: pointer; }
     .opt.on { border-color: #db2777; background: var(--pink-bg); }
@@ -364,6 +370,7 @@
 
   <!-- 🏁 收工：没打包的每一包选原因，记录送到后台 -->
   <!-- ⚠️ 要打包员先决定的事（上一包没保存、运单号不一样、保存失败）-->
+  <div id="flash" aria-hidden="true"></div>
   <div id="askModal" class="modal2" hidden><div class="box"><h2 id="askH"></h2><div id="askBody"></div><div id="askBtns"></div></div></div>
 
   <div id="finModal" class="modal2" hidden>
@@ -386,6 +393,8 @@
         <div class="seg" data-seg="wake"><button data-v="off" data-t="off">关</button><button data-v="30" data-t="m30">30 分钟</button><button data-v="60" data-t="m60">1 小时</button></div></div>
       <div class="srow"><b data-t="setVol">🔊 扫描声音</b><small data-t="volInfo"></small>
         <div class="seg" data-seg="vol"><button data-v="off" data-t="off">关</button><button data-v="mid" data-t="volMid">中</button><button data-v="loud" data-t="volLoud">大</button></div></div>
+      <div class="srow"><b data-t="setFlash">🟢 扫描闪色</b><small data-t="flashInfo"></small>
+        <div class="seg" data-seg="flash"><button data-v="on" data-t="on">开</button><button data-v="off" data-t="off">关</button></div></div>
       <div class="srow"><b data-t="setTheme">🌓 主题</b>
         <div class="seg" data-seg="theme"><button data-v="light" data-t="light">☀️ 白色</button><button data-v="dark" data-t="dark">🌙 黑色</button></div></div>
       <button class="go" id="setClose" data-t="done">完成</button>
@@ -451,8 +460,10 @@
         secPut: "放进这一包（取消勾选 = 这次不寄，留到下一单）", secSent: "已放入", sentSmall: "✅ 已放入",
         others: (n, l) => `📦 这位买家今天还有 ${n} 包（${l}）。上面的东西只放一包：放这包就保持打勾，放另一包就取消勾选。`, sep: "、",
         unsH: "⚠️ 上一包还没保存", unsBack: "↩️ 回去上一包", unsDrop: "不要了，直接开新单", unsSave: "💾 保存上一包，再开新单", unsTrk: "运单号", unsPh: "已拍照片", unsStill: x => `还差：${x}`, unsNext: "刚扫的新单", unsBack2: "↩️ 先回去看看",
+        setFlash: "🟢 扫描闪色", flashInfo: "绿 = 没问题　粉红 = 有东西要放　红两下 = 出错",
         setVol: "🔊 扫描声音", volInfo: "听不到时，也要调高 PDA 的「媒体音量」", volMid: "中", volLoud: "大",
         usedTrk: (no, o) => `⛔ ${no} 已经用在 …${o}，没有填进来`, queued: x => `⏳ 保存中，先记住 ${x}`, queueDrop: "⚠️ 上一包没保存成功，刚扫的请等一下再扫", savingB: "⏳ 保存中…（可以先扫下一单）",
+        goods: n => `⛔ ${n} 是商品条码，不是运单号`, queuedF: x => `⏳ 先记住 ${x}，马上处理`, trkLock: "要手动改运单号，请先按 ⌨️ 打开键盘", bigEdit: "✏️ 修改中", closeFirst: "请先关掉这个窗口再扫",
         swapH: "⚠️ 扫到另一个运单号", swapOld: "现在：", swapNew: "刚扫：", swapKeep: "保留现在的", swapGo: "换成刚扫的",
         restored: "↩️ 已恢复还没保存的一包", autoSave: "没有东西要放，自动保存", netH: "📶 没保存成功", netB: "网络断了，或系统没有回应。资料还在，不用重新扫。", netRetry: "🔄 再保存一次",
         nmElse: (g, no) => `🎁 这位会员有 ${g}，得放进 #${no} 的包裹。`, nmOrder: no => `📦 放进 #${no}`,
@@ -517,8 +528,10 @@
         secPut: "Put in this parcel (untick = not this time, keep for next order)", secSent: "Already added", sentSmall: "✅ Added",
         others: (n, l) => `📦 This buyer has ${n} more parcel(s) today (${l}). Add these items to ONE parcel only: keep ticked for this one, untick to use the other.`, sep: ", ",
         unsH: "⚠️ Last parcel not saved", unsBack: "↩️ Back to last parcel", unsDrop: "Discard and open the new one", unsSave: "💾 Save last parcel, then open new", unsTrk: "Tracking no.", unsPh: "Photo taken", unsStill: x => `Still need: ${x}`, unsNext: "New order scanned", unsBack2: "↩️ Go back",
+        setFlash: "🟢 Scan flash", flashInfo: "Green = OK, pink = items to add, red twice = error",
         setVol: "🔊 Scan sound", volInfo: "Can't hear it? Turn up the MEDIA volume too", volMid: "Medium", volLoud: "Loud",
         usedTrk: (no, o) => `⛔ ${no} already used on …${o}, not filled in`, queued: x => `⏳ Saving, will open ${x} next`, queueDrop: "⚠️ Last parcel not saved, please rescan later", savingB: "⏳ Saving… (you can scan the next order)",
+        goods: n => `⛔ ${n} is a product barcode, not a tracking no.`, queuedF: x => `⏳ Will open ${x} next`, trkLock: "To type the tracking no., tap ⌨️ first", bigEdit: "✏️ Editing", closeFirst: "Close this window before scanning",
         swapH: "⚠️ Different tracking no. scanned", swapOld: "Current:", swapNew: "Scanned:", swapKeep: "Keep current", swapGo: "Use the new one",
         restored: "↩️ Restored the unsaved parcel", autoSave: "Nothing to add, saving", netH: "📶 Not saved", netB: "Network is down or the system didn't respond. Your data is still here.", netRetry: "🔄 Save again",
         nmElse: (g, no) => `🎁 This member has ${g}. It goes in parcel #${no}.`, nmOrder: no => `📦 Goes in #${no}`,
@@ -586,6 +599,8 @@
     const isOrderNo = s => /^\d{6}[A-Z0-9]{8}$/.test(s) || /^5\d{17}$/.test(s);
     // 追踪号：至少 8 个数字（买家名不会这样）、或已知开头
     const looksTracking = s => !isOrderNo(s) && /^[A-Z0-9-]{8,40}$/.test(s) && ((s.match(/\d/g) || []).length >= 8 || /^(SPX|NV|JNT|JT|MY\d)/.test(s));
+    // 商品条码（EAN-13 / EAN-8，最后一位是校验码）：不是追踪号
+    const isGoods = s => /^(\d{13}|\d{8})$/.test(s) && [...s].reverse().reduce((a, d, i) => a + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
     // 从追踪号认运输公司（认不出来 = 不改，手动选）
     function guessCarrier(s) {
       if (/^SPX/.test(s) || /^MY\d{8,}[A-Z]?$/.test(s)) return "spx";   // SPX 新格式：MY2638257641495、MY260721080424I（结尾可能有一个字母）
@@ -624,10 +639,18 @@
     const carrierOf = id => CARRIERS.find(c => c.id === id);
     const linkOf = (id, no) => { const c = carrierOf(id); return c && c.tpl && no ? c.tpl.replace("{no}", encodeURIComponent(no)) : ""; };
 
-    function toast(msg) { const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 1800); }
+    function toast(msg) { document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 1800); }
     let actx = null;
     const sndVol = () => store.get("pkVol") || "loud";
+    // 全屏闪色（静音也看得到）：绿 = 没问题；粉红 = 有东西要放；红两下 = 出错
+    const flashOn = () => store.get("pkFlash") !== "off";
+    function flash(kind) {
+      if (!flashOn()) return;
+      const el = $("flash"); el.className = ""; void el.offsetWidth;   // 连续扫描也会重新闪
+      el.className = kind === "bad" ? "bad" : kind === "items" ? "items" : "ok";
+    }
     function beep(kind = "ok") {
+      flash(kind);
 // [频率, 秒]：order = 扫到订单；items = 有东西要放；trk = 运单号；saved = 保存好；bad = 出错
       const pat = { ok: [[2000, .1]], items: [[2000, .09], [2000, .09]], trk: [[2800, .1]], saved: [[1320, .12], [1980, .2]], bad: [[440, .28], [440, .28]] }[kind] || [[2000, .1]];
       try { if (navigator.vibrate) navigator.vibrate(kind === "bad" ? [250, 80, 250] : kind === "items" ? [60, 50, 60] : 50); } catch (e) {}
@@ -684,7 +707,7 @@
     // ---------- ⚙️ 设置：语言 / 屏幕常亮 / 主题 ----------
     const theme = () => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     function paintSet() {
-      const v = { lang, wake: wakeOn ? String(wakeMin) : "off", theme: theme(), vol: sndVol() };
+      const v = { lang, wake: wakeOn ? String(wakeMin) : "off", theme: theme(), vol: sndVol(), flash: flashOn() ? "on" : "off" };
       document.querySelectorAll("#setModal .seg").forEach(sg => sg.querySelectorAll("button").forEach(b => {
         b.classList.toggle("on", b.dataset.v === v[sg.dataset.seg]);
         if (sg.dataset.seg === "wake") b.disabled = !wakeOk;
@@ -700,6 +723,7 @@
       if (e.target === $("setModal")) return closeSet();
       const b = e.target.closest(".seg button"); if (!b || b.disabled) return;
       const k = b.closest(".seg").dataset.seg, v = b.dataset.v;
+      if (k === "flash") { store.set("pkFlash", v); paintSet(); flash("ok"); return; }
       if (k === "vol") { store.set("pkVol", v); paintSet(); beep("items"); return; }
       if (k === "lang" && v !== lang) { lang = v; store.set("pkLang", v); repaintAll(); }
       else if (k === "wake") setWake(v);
@@ -717,10 +741,10 @@
     // 每次打开页面都先锁住（🔒，点输入框不跳键盘）；手动按一下才解锁（🔓）并跳出键盘
     let kbOn = false;
     function paintKb() { $("q").inputMode = kbOn ? "text" : "none"; $("kbBtn").classList.toggle("off", !kbOn); $("kbBtn").classList.toggle("on", kbOn); }
-    $("kbBtn").onclick = () => { kbOn = !kbOn; paintKb(); $("q").blur(); setTimeout(focusQ, 50); };
+    $("kbBtn").onclick = () => { kbOn = !kbOn; paintKb(); if (sel && mode() !== "view") showSel(false); $("q").blur(); setTimeout(focusQ, 50); };
     function focusQ() {
       if (!$("cam").hidden || !$("rangeModal").hidden || !$("setModal").hidden || !$("finModal").hidden || !$("startModal").hidden || !$("sumModal").hidden || !$("askModal").hidden || busy) return;
-      const a = document.activeElement; if (a && a !== $("q") && (a.tagName === "INPUT" || a.tagName === "SELECT")) return;
+      const a = document.activeElement; if (a && a !== $("q") && !a.readOnly && ((a.tagName === "INPUT" && a.type !== "checkbox") || a.tagName === "SELECT")) return;
       $("q").focus({ preventScroll: true });
     }
 
@@ -949,6 +973,7 @@
           Object.assign(sel.ship, { carrier: c ? c.id : "", trackingNo: pk.trackingNo, trackingUrl: pk.trackingUrl || "" });
         } else sel.needTrk = false;
         if (photoCache.get(p.orderNo)) sel.ship.photo = photoCache.get(p.orderNo); else if (!pk.photo) sel.needPh = false;
+        sel.base = { trk: sel.ship.trackingNo, photo: sel.ship.photo };   // 改之前的样子
       }
       showSel(false); focusQ();
     }
@@ -981,8 +1006,8 @@
       const doneV = p.done && (!c.length || m === "view");   // 查看已打包的一包：标题显示「已打包」
       // 要放 N 样：勾了的 + 建议放的新人卡（新人卡默认没勾，但也算一样要放的东西）
       const nPut = m === "view" ? c.length : c.filter(i => sel.on.has(i.id) || (i.kind === "card" && i.level !== "must")).length;
-      const big = doneV ? t("bigDone") : c.length ? t("bigPut", nPut) : w.length ? t("bigFirst") : t("bigNone");
-      const cls = doneV ? "ok" : c.length ? "" : w.length ? "warn" : "none";
+      const big = sel.redo && m === "pack" ? t("bigEdit") : doneV ? t("bigDone") : c.length ? t("bigPut", nPut) : w.length ? t("bigFirst") : t("bigNone");
+      const cls = sel.redo && m === "pack" ? "edit" : doneV ? "ok" : c.length ? "" : w.length ? "warn" : "none";
       let body;
       if (m === "view") {
         if (p.done) loadPhoto(p);
@@ -1040,7 +1065,7 @@
       return `<div class="ship">
         <div class="sline"><label class="need"><input type="checkbox" data-need="trk" ${sel.needTrk ? "checked" : ""}>${esc(t("needTrk"))}</label>${sel.needTrk ? st(s.trackingNo, t("trkOk"), t("trkMiss")) : ""}</div>
         ${sel.needTrk ? `<div class="row2"><select data-sf="carrier" aria-label="${esc(t("carrier"))}"><option value="">${esc(t("pick"))}</option>${opts}</select>
-          <input type="text" class="trk" data-sf="trackingNo" value="${esc(s.trackingNo)}" placeholder="${esc(t("trkPh"))}" aria-label="${esc(t("trkNo"))}" autocomplete="off" autocapitalize="characters"></div>${link}` : ""}
+          <input type="text" class="trk" ${kbOn ? "" : "readonly"} data-sf="trackingNo" value="${esc(s.trackingNo)}" placeholder="${esc(t("trkPh"))}" aria-label="${esc(t("trkNo"))}" autocomplete="off" autocapitalize="characters"></div>${link}` : ""}
         <div class="sline ph"><label class="need"><input type="checkbox" data-need="ph" ${sel.needPh ? "checked" : ""}>${esc(t("needPh"))}</label>
           ${sel.needPh ? (s.photo ? `<img class="pthumb" src="${esc(s.photo)}" data-zoom alt=""><button class="mini" data-ph="shot">${esc(t("phRe"))}</button><button class="mini" data-ph="del">✕</button>`
             : `<button class="shot" data-ph="shot">${esc(t("phShot"))}</button>`) : ""}</div>
@@ -1070,7 +1095,7 @@
       if (!show) { a.hidden = true; a.innerHTML = ""; return; }
       a.hidden = false;
       const m = missing();
-      a.innerHTML = m.length ? `<button class="go dis" data-save>${esc(t("still", m.join(t("sep"))))}</button>`
+      a.innerHTML = m.length === 1 && m[0] === t("mPhoto") ? `<button class="go" data-ph="shot" style="background:#db2777">${esc(t("phShot"))}</button>` : m.length ? `<button class="go dis" data-save>${esc(t("still", m.join(t("sep"))))}</button>`
         : saving ? `<button class="go dis" disabled>${esc(t("savingB"))}</button>`
         : `<button class="go" data-save ${busy ? "disabled" : ""}>${esc(sel.on.size ? t("saveBtn", sel.on.size) : t("saveEmpty"))}</button>`;
     }
@@ -1093,7 +1118,8 @@
 
     // ---------- 扫描 / 输入 ----------
     // ⚠️ 这一包扫了运单号或拍了照，还没保存
-    const unsaved = () => !!sel && !busy && mode() !== "view" && !sel.redo && !!(sel.ship.trackingNo || sel.ship.photo);
+    const unsaved = () => !!sel && !busy && mode() !== "view" &&
+      (sel.redo ? !!sel.base && (sel.ship.trackingNo !== sel.base.trk || sel.ship.photo !== sel.base.photo) : !!(sel.ship.trackingNo || sel.ship.photo));
     // 按钮：[文字, 样式, 要做的事]；弹窗开着时再扫，只响错误声，不会误按
     function askBox(h, body, btns) {
       beep("bad"); $("q").blur();
@@ -1123,7 +1149,7 @@
     function usedBy(no) { const p = all.find(x => x.done && x.packed && x.packed.trackingNo === no); return p ? p.orderNo : usedMap[no] ? usedMap[no].o : ""; }
     // 💾 还没保存的一包先记在这台 PDA（页面重开会恢复；12 小时内）
     const dropDraft = () => store.set("pkDraft", "");
-    function keepDraft() { if (unsaved()) store.set("pkDraft", JSON.stringify({ no: sel.p.orderNo, ship: sel.ship, on: [...sel.on], needTrk: sel.needTrk, needPh: sel.needPh, at: Date.now() })); }
+    function keepDraft() { if (unsaved() && !sel.redo) store.set("pkDraft", JSON.stringify({ no: sel.p.orderNo, ship: sel.ship, on: [...sel.on], needTrk: sel.needTrk, needPh: sel.needPh, at: Date.now() })); }
     function restoreDraft() {
       let d = null; try { d = JSON.parse(store.get("pkDraft") || "null"); } catch (e) {}
       if (!d || sel || Date.now() - d.at > 12 * 3600000) return;
@@ -1132,10 +1158,18 @@
       showSel(false); toast(t("restored"));
     }
     let saving = false, scanQ = [];   // 保存中扫到的：先记住，保存好再处理
+    // 一次只处理一个：正在开工 / 查单 / 保存时扫到的先排队，不会粘在一起或漏掉
+    let finding = false;
     async function find(raw) {
-      const q = String(raw || "").trim();
+      const q = String(raw || "").trim(); $("q").value = "";
       if (!q) return;
-      if (saving) { scanQ.push(q); $("q").value = ""; $("q").placeholder = q; beep("trk"); toast(t("queued", q)); return; }
+      if (finding || saving) { scanQ.push(q); $("q").placeholder = q; beep("trk"); toast(t(saving ? "queued" : "queuedF", q)); return; }
+      finding = true;
+      try { await findOne(q); } finally { finding = false; }
+      if (!sess) scanQ = [];   // 开工没成功：不继续
+      if (scanQ.length && !saving) await find(scanQ.shift());
+    }
+    async function findOne(q) {
       if (!$("askModal").hidden) { $("q").value = ""; beep("bad"); return; }   // 先选好上一包怎么办
       if (!sess && !(await autoStart())) { $("q").value = ""; return; }   // 还没开工：第一次扫描自动开工（不跳弹窗）
       wakeTouch();
@@ -1151,6 +1185,7 @@
         return;
       }
       if (!p && !isOrderNo(n) && looksTracking(n)) {
+        if (isGoods(n)) { beep("bad"); badHint(t("goods", n)); return; }
         const ub = usedBy(n);
         if (ub && !(open && sel.p.orderNo === ub)) { beep("bad"); badTrk(n, ub); return; }   // 已经用在别的单：不填、不记
         // 打开的包裹还没打包 → 这一下是追踪号
@@ -1162,7 +1197,7 @@
         $("result").innerHTML = `<div class="idle"><div class="big">🚚</div><b>${esc(t("trkHeld", n))}</b>${esc(t("trkHeldS"))}</div>`;
         return;
       }
-      if (unsaved()) { askUnsaved(p ? p.orderNo : n, () => find(raw)); return; }
+      if (unsaved()) { askUnsaved(p ? p.orderNo : n, () => find(q)); return; }
       if (!p && n.length >= 4 && !isOrderNo(n)) { const m = all.filter(x => x.orderNo.endsWith(n)); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("tailMany", q, m.length)); }
       if (!p && !isOrderNo(n)) { const m = all.filter(x => (x.username || "").toLowerCase() === q.toLowerCase()); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("userMany", q, m.length)); }
       if (p) { beep(canLeft(p).length ? "items" : "ok"); openParcel(p); return; }
@@ -1190,9 +1225,10 @@
       sel.needTrk = true;
       toast(`🚚 ${carrierOf(s.carrier) ? carrierOf(s.carrier).name : t("trkWord")} ${no}`);
     }
-    function badTrk(no, ub) {
-      const h = $("scanHint"); h.hidden = false; h.classList.add("bad"); h.textContent = t("usedTrk", no, ub.slice(-6));
-      clearTimeout(badTrk.tm); badTrk.tm = setTimeout(paintHint, 6000);
+    const badTrk = (no, ub) => badHint(t("usedTrk", no, ub.slice(-6)));
+    function badHint(tx) {
+      const h = $("scanHint"); h.hidden = false; h.classList.add("bad"); h.textContent = tx;
+      clearTimeout(badHint.tm); badHint.tm = setTimeout(paintHint, 6000);
     }
     function setTracking(no) { fillTracking(no); beep("trk"); showSel(false); }
     function listPick(m, title) {
@@ -1241,6 +1277,7 @@
       if (!ok) { if (list.length) toast(t("queueDrop")); return; }
       if (next && (!sel || sel.p.orderNo === no)) next();
       for (const x of list) await find(x);
+      if (scanQ.length && !finding) await find(scanQ.shift());
     }
     async function doSave() {
       if (busy || !sel) return;
@@ -1691,11 +1728,18 @@
       if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) { if (!$("q").value.trim()) return; e.preventDefault(); find($("q").value); }
     });
     // 扫描枪打字时光标不在扫描栏（刚点过勾选框 / 按钮）→ 自动转回扫描栏，不漏扫
+    let gunN = 0, gunAt = 0;
     document.addEventListener("keydown", e => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 && e.key !== "Enter") return;
-      const a = document.activeElement, typing = a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox"));
+      const a = document.activeElement, typing = a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox" && !a.readOnly));
       if (typing) return;
       if (!$("askModal").hidden) { e.preventDefault(); if (e.key === "Enter") beep("bad"); return; }   // 弹窗开着：扫描不能误按按钮
+      if ([...document.querySelectorAll(".modal2")].some(x => !x.hidden)) {   // 连续快速打字 + Enter = 扫描枪
+        const now = Date.now();
+        if (e.key === "Enter") { if (gunN >= 6 && now - gunAt < 100) { e.preventDefault(); beep("bad"); toast(t("closeFirst")); } gunN = 0; }
+        else { gunN = now - gunAt < 100 ? gunN + 1 : 1; gunAt = now; }
+        return;
+      }
       if (e.key !== "Enter") focusQ();
     }, true);
     $("camBtn").onclick = openCam;
@@ -1717,7 +1761,7 @@
       if (el.dataset.need === "trk") { sel.needTrk = el.checked; showSel(false); }
       else if (el.dataset.need === "ph") { sel.needPh = el.checked; store.set("pkNoPhoto", el.checked ? "" : ymd(new Date())); showSel(false); }   // 📷 今天都照这个选择，明天自动恢复要拍照
       else if (el.dataset.sf === "carrier") { sel.ship.carrier = el.value; sel.ship.trackingUrl = linkOf(el.value, sel.ship.trackingNo); showSel(false); }
-      else if (el.dataset.sf === "trackingNo") { const n = norm(el.value), ub = n && usedBy(n); if (ub && ub !== sel.p.orderNo) { beep("bad"); showSel(false); badTrk(n, ub); return; } sel.ship.trackingNo = n; if (n) { const g = guessCarrier(n); if (g && carrierOf(g) && !sel.ship.carrier) sel.ship.carrier = g; sel.ship.trackingUrl = linkOf(sel.ship.carrier, n) || sel.ship.trackingUrl; } showSel(false); }
+      else if (el.dataset.sf === "trackingNo") { const n = norm(el.value), ub = n && usedBy(n); if (isOrderNo(n)) { showSel(false); find(n); return; } if (ub && ub !== sel.p.orderNo) { beep("bad"); showSel(false); badTrk(n, ub); return; } sel.ship.trackingNo = n; if (n) { const g = guessCarrier(n); if (g && carrierOf(g) && !sel.ship.carrier) sel.ship.carrier = g; sel.ship.trackingUrl = linkOf(sel.ship.carrier, n) || sel.ship.trackingUrl; } showSel(false); }
       else if (el.dataset.sf === "trackingUrl") { sel.ship.trackingUrl = el.value.trim(); paintAct(); }
     });
     $("result").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.sf) { e.preventDefault(); e.target.blur(); } });
@@ -1726,6 +1770,8 @@
       if (el.closest("#setModal") || el.closest("#finModal") || el.closest("#askModal")) return;
       const z = el.closest("[data-zoom]");
       if (z) { e.preventDefault(); const d = document.createElement("div"); d.className = "zoom"; d.innerHTML = `<img src="${esc(z.getAttribute("src"))}" alt="">`; d.onclick = () => d.remove(); document.body.appendChild(d); return; }
+      const tk = el.closest(".trk");
+      if (tk) { if (tk.readOnly) { toast(t("trkLock")); setTimeout(focusQ, 0); } else tk.select(); return; }   // 手动改要先开键盘；点一下全选
       const nc = el.closest("[data-nmcant]");
       if (nc && sel && !busy) { sel.nmAsk = nc.dataset.nmcant; showSel(false); return; }
       const nr = el.closest("[data-nmr]");
