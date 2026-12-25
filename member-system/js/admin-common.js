@@ -337,29 +337,33 @@ export async function dismissedWinners() {
     return (s.exists() && s.data().dismissed) || {};
   } catch (e) { console.warn("prizeReady", e); return {}; }
 }
-export async function readyWinners() {
+// winSnapP：页面已经在读 prizeWins 的话传进来，不用再读一次
+export async function readyWinners(winSnapP) {
   const get = async path => { const r = await fetch(`${DRAW_DB}/${path}.json`); return r.ok ? r.json() : null; };
+  const winsP = winSnapP || getDocs(collection(db, "prizeWins")), disP = dismissedWinners();
+  winsP.catch(() => {});   // 下面 await 时才处理
   const idx = await get("homepage/drawIndex");
   const periods = (Array.isArray(idx) ? idx : Object.values(idx || {}))
     .filter(x => x && x.id && typeof x.month === "string" && x.month.trim()).slice(0, READY_PERIODS);
-  const winSnap = await getDocs(collection(db, "prizeWins"));
+  const [winSnap, dismissed, datas] = await Promise.all([winsP, disP, Promise.all(periods.map(p => get("homepage/drawData/" + p.id)))]);
   const done = new Set(winSnap.docs.map(d => normOrderNo(d.data().orderNo)).filter(Boolean));
   // ✓ 管理员按过「已处理，不用再提醒」的（例如之前在「领奖追踪」已经寄出）
-  Object.keys(await dismissedWinners()).forEach(no => done.add(normOrderNo(no)));
-  const out = [];
-  for (const p of periods) {
-    const d = (await get("homepage/drawData/" + p.id)) || {};
+  Object.keys(dismissed).forEach(no => done.add(normOrderNo(no)));
+  const cand = [];
+  periods.forEach((p, i) => {
+    const d = datas[i] || {};
     let rows = [d.w1, d.w2, d.w3].flatMap(parseWinnerRows);
     if (!rows.length && d.winners) rows = parseWinnerRows(d.winners);
     for (const r of rows) {
       const no = normOrderNo(r.order);
       if (!no || no.includes("*") || done.has(no)) continue;
-      let uid = "";
-      try { const s = await getDoc(doc(db, "orders", no)); uid = s.exists() ? (s.data().uid || "") : ""; } catch (e) {}
-      if (uid) { out.push({ drawId: p.id, month: p.month.trim(), prize: r.prize, winner: r.winner, order: no, uid }); done.add(no); }
+      done.add(no);
+      cand.push({ drawId: p.id, month: p.month.trim(), prize: r.prize, winner: r.winner, order: no });
     }
-  }
-  return out;
+  });
+  // 订单同时查，名单顺序不变
+  const uids = await Promise.all(cand.map(c => getDoc(doc(db, "orders", c.order)).then(s => s.exists() ? (s.data().uid || "") : "").catch(() => "")));
+  return cand.map((c, i) => ({ ...c, uid: uids[i] })).filter(c => c.uid);
 }
 
 // 首页区块（会员前台 home.html 的 DEFAULT_SECTIONS 也要一致）
