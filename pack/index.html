@@ -31,8 +31,8 @@
     .bar .sp { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
     .bar button { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 8px; padding: 5px 8px; font-size: .74rem; cursor: pointer; white-space: nowrap; }
     .bar .range { background: #db2777; border-color: #db2777; color: #fff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
-    .bar .ico { width: 38px; height: 34px; padding: 0; font-size: 1.05rem; position: relative; display: grid; place-items: center; }
-    .bar .ico.big { width: 44px; height: 38px; font-size: 1.35rem; }
+    .bar .ico { width: 44px; height: 44px; padding: 0; font-size: 1.05rem; position: relative; display: grid; place-items: center; }
+    .bar .ico.big { width: 44px; height: 44px; font-size: 1.35rem; }
     .bar .ico .dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #facc15; box-shadow: 0 0 0 2px #1e293b; }
 
     .scanbar { background: #0f172a; padding: 0 10px 10px; display: flex; gap: 8px; flex-shrink: 0; }
@@ -120,7 +120,7 @@
     .ship .sline .shot { margin-left: auto; flex: 0 0 auto; padding: 9px 16px; }
     .ship .lnk { display: flex; align-items: center; gap: 6px; font-size: .76rem; color: var(--muted); margin-top: 5px; min-width: 0; }
     .ship .lnk span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ship .lnk button { background: none; border: 0; font-size: .9rem; cursor: pointer; padding: 2px 4px; }
+    .ship .lnk button { background: none; border: 0; font-size: 1.15rem; cursor: pointer; min-width: 44px; min-height: 40px; margin: -6px 0; }
     .ship .urlin { margin-top: 5px; }
     .ship .mini { background: var(--card); border: 1px solid var(--line2); color: var(--text2); border-radius: 8px; padding: 7px 10px; font-size: .8rem; cursor: pointer; }
     .pthumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 2px solid #16a34a; cursor: zoom-in; margin-left: auto; }
@@ -135,7 +135,7 @@
     .ship select, .ship input[type=text], .ship input[type=url] { width: 100%; font-size: .95rem; padding: 9px 10px; border: 1.5px solid var(--line2); border-radius: 9px; background: var(--card); color: var(--ink); }
     .ship .trk { font-family: ui-monospace, Menlo, monospace; }
     .ship .need { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 700; color: var(--ink); margin: 0; cursor: pointer; }
-    .ship .need input { width: 22px; height: 22px; accent-color: #db2777; }
+    .ship .need input { width: 30px; height: 30px; accent-color: #db2777; }
     .ship .miss { color: #db2777; font-size: .78rem; font-weight: 700; margin-left: auto; }
     .ship .ok { color: var(--green-tx); font-size: .78rem; font-weight: 700; margin-left: auto; }
     .ship hr { border: 0; border-top: 1px dashed var(--line2); margin: 10px 0; }
@@ -235,6 +235,9 @@
     .modal2 { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
     .modal2 .box { background: var(--card); width: 100%; max-width: 480px; border-radius: 18px 18px 0 0; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
     @media (min-width: 600px) { .modal2 { align-items: center; } .modal2 .box { border-radius: 18px; } }
+    .unsp { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--amber-bg); color: var(--ink); font-size: .92rem; line-height: 1.7; } .unsp .no { font-family: monospace; font-size: 1.1rem; } .unsp .mis { color: var(--amber-tx); font-weight: 800; }
+    .unsn { margin-top: 10px; color: var(--muted); font-size: .85rem; }
+    .scanhint.bad { background: #dc2626 !important; color: #fff !important; font-weight: 800; }
     .modal2 h2 { font-size: 1.05rem; color: var(--ink); margin-bottom: 4px; }
     .opt { display: block; border: 2px solid var(--line2); border-radius: 12px; padding: 12px; margin-top: 10px; cursor: pointer; }
     .opt.on { border-color: #db2777; background: var(--pink-bg); }
@@ -360,6 +363,9 @@
   </div>
 
   <!-- 🏁 收工：没打包的每一包选原因，记录送到后台 -->
+  <!-- ⚠️ 要打包员先决定的事（上一包没保存、运单号不一样、保存失败）-->
+  <div id="askModal" class="modal2" hidden><div class="box"><h2 id="askH"></h2><div id="askBody"></div><div id="askBtns"></div></div></div>
+
   <div id="finModal" class="modal2" hidden>
     <div class="box">
       <h2 data-t="finH">🏁 收工</h2>
@@ -378,6 +384,8 @@
         <div class="seg" data-seg="lang"><button data-v="zh">中文</button><button data-v="en">English</button></div></div>
       <div class="srow"><b data-t="setWake">🔆 屏幕常亮</b><small id="wakeInfo"></small>
         <div class="seg" data-seg="wake"><button data-v="off" data-t="off">关</button><button data-v="30" data-t="m30">30 分钟</button><button data-v="60" data-t="m60">1 小时</button></div></div>
+      <div class="srow"><b data-t="setVol">🔊 扫描声音</b><small data-t="volInfo"></small>
+        <div class="seg" data-seg="vol"><button data-v="off" data-t="off">关</button><button data-v="mid" data-t="volMid">中</button><button data-v="loud" data-t="volLoud">大</button></div></div>
       <div class="srow"><b data-t="setTheme">🌓 主题</b>
         <div class="seg" data-seg="theme"><button data-v="light" data-t="light">☀️ 白色</button><button data-v="dark" data-t="dark">🌙 黑色</button></div></div>
       <button class="go" id="setClose" data-t="done">完成</button>
@@ -441,7 +449,12 @@
         trkHeld: no => `🚚 已记下追踪号 ${no}`, trkHeldS: "现在扫「订单号」条码，会自动填进那一包", isOrderAgain: "这是订单号：请扫「追踪号」条码",
         trkDup: "这个追踪号已经填好了",
         secPut: "放进这一包（取消勾选 = 这次不寄，留到下一单）", secSent: "已放入", sentSmall: "✅ 已放入",
-        others: (n, l) => `💡 这位会员今天还有 ${n} 包（${l}）。这包没勾的，扫那一包时会再出现。`, sep: "、",
+        others: (n, l) => `📦 这位买家今天还有 ${n} 包（${l}）。上面的东西只放一包：放这包就保持打勾，放另一包就取消勾选。`, sep: "、",
+        unsH: "⚠️ 上一包还没保存", unsBack: "↩️ 回去上一包", unsDrop: "不要了，直接开新单", unsSave: "💾 保存上一包，再开新单", unsTrk: "运单号", unsPh: "已拍照片", unsStill: x => `还差：${x}`, unsNext: "刚扫的新单", unsBack2: "↩️ 先回去看看",
+        setVol: "🔊 扫描声音", volInfo: "听不到时，也要调高 PDA 的「媒体音量」", volMid: "中", volLoud: "大",
+        usedTrk: (no, o) => `⛔ ${no} 已经用在 …${o}，没有填进来`, queued: x => `⏳ 保存中，先记住 ${x}`, queueDrop: "⚠️ 上一包没保存成功，刚扫的请等一下再扫", savingB: "⏳ 保存中…（可以先扫下一单）",
+        swapH: "⚠️ 扫到另一个运单号", swapOld: "现在：", swapNew: "刚扫：", swapKeep: "保留现在的", swapGo: "换成刚扫的",
+        restored: "↩️ 已恢复还没保存的一包", autoSave: "没有东西要放，自动保存", netH: "📶 没保存成功", netB: "网络断了，或系统没有回应。资料还在，不用重新扫。", netRetry: "🔄 再保存一次",
         nmElse: (g, no) => `🎁 这位会员有 ${g}，得放进 #${no} 的包裹。`, nmOrder: no => `📦 放进 #${no}`,
         cardT: "新人卡", cardMust: "第一次买 · 还不是会员", cardSug: "买过 · 还不是会员（建议放，要放就勾选）", cardSrc: "新人卡",
         cardPlaced: (d, no) => `🆕 新人卡 ${d} 已放在 #${no}（30 天内不用再放）`,
@@ -502,7 +515,12 @@
         trkHeld: no => `🚚 Tracking no. noted: ${no}`, trkHeldS: "Now scan the ORDER NO. barcode — it'll be filled into that parcel", isOrderAgain: "That's the order no. — scan the TRACKING NO. barcode",
         trkDup: "This tracking no. is already filled in",
         secPut: "Put in this parcel (untick = not this time, keep for next order)", secSent: "Already added", sentSmall: "✅ Added",
-        others: (n, l) => `💡 This member has ${n} more parcel(s) today (${l}). Unticked items show up again when you scan that parcel.`, sep: ", ",
+        others: (n, l) => `📦 This buyer has ${n} more parcel(s) today (${l}). Add these items to ONE parcel only: keep ticked for this one, untick to use the other.`, sep: ", ",
+        unsH: "⚠️ Last parcel not saved", unsBack: "↩️ Back to last parcel", unsDrop: "Discard and open the new one", unsSave: "💾 Save last parcel, then open new", unsTrk: "Tracking no.", unsPh: "Photo taken", unsStill: x => `Still need: ${x}`, unsNext: "New order scanned", unsBack2: "↩️ Go back",
+        setVol: "🔊 Scan sound", volInfo: "Can't hear it? Turn up the MEDIA volume too", volMid: "Medium", volLoud: "Loud",
+        usedTrk: (no, o) => `⛔ ${no} already used on …${o}, not filled in`, queued: x => `⏳ Saving, will open ${x} next`, queueDrop: "⚠️ Last parcel not saved, please rescan later", savingB: "⏳ Saving… (you can scan the next order)",
+        swapH: "⚠️ Different tracking no. scanned", swapOld: "Current:", swapNew: "Scanned:", swapKeep: "Keep current", swapGo: "Use the new one",
+        restored: "↩️ Restored the unsaved parcel", autoSave: "Nothing to add, saving", netH: "📶 Not saved", netB: "Network is down or the system didn't respond. Your data is still here.", netRetry: "🔄 Save again",
         nmElse: (g, no) => `🎁 This member has ${g}. It goes in parcel #${no}.`, nmOrder: no => `📦 Goes in #${no}`,
         cardT: "New member card", cardMust: "First order · not a member yet", cardSug: "Bought before · not a member yet (optional — tick to add)", cardSrc: "New member card",
         cardPlaced: (d, no) => `🆕 New member card already went in #${no} on ${d} (not needed again within 30 days)`,
@@ -554,6 +572,7 @@
     const t = (k, ...a) => { const v = (T[lang] && T[lang][k] !== undefined) ? T[lang][k] : T.zh[k]; return typeof v === "function" ? v(...a) : v; };
     const tr = (it, f) => (lang === "en" && it.en && it.en[f] != null ? it.en[f] : it[f]);   // 东西的文字（后端给中英两份）
     const errMsg = m => lang === "en" ? (ERR_EN[m] || m) : m;
+    const isNet = e => !navigator.onLine || /unavailable|internal|deadline-exceeded|failed to fetch|network/i.test(`${(e && e.code) || ""} ${(e && e.message) || ""}`);
     const errText = e => errMsg((e && e.message) || String(e));
     function applyStatic() {
       document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
@@ -569,7 +588,7 @@
     const looksTracking = s => !isOrderNo(s) && /^[A-Z0-9-]{8,40}$/.test(s) && ((s.match(/\d/g) || []).length >= 8 || /^(SPX|NV|JNT|JT|MY\d)/.test(s));
     // 从追踪号认运输公司（认不出来 = 不改，手动选）
     function guessCarrier(s) {
-      if (/^SPX/.test(s) || /^MY\d{8,}$/.test(s)) return "spx";   // SPX 新格式：MY2638257641495
+      if (/^SPX/.test(s) || /^MY\d{8,}[A-Z]?$/.test(s)) return "spx";   // SPX 新格式：MY2638257641495、MY260721080424I（结尾可能有一个字母）
       if (/^NV/.test(s)) return "ninjavan";
       if (/^(EP|ER|EE|EM|EN|PL|CP|EA)\d/.test(s) || /^[A-Z]{2}\d{9}MY$/.test(s)) return "poslaju";
       if (/^\d+$/.test(s)) return "jnt";
@@ -607,14 +626,19 @@
 
     function toast(msg) { const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 1800); }
     let actx = null;
+    const sndVol = () => store.get("pkVol") || "loud";
     function beep(kind = "ok") {
-      const pat = { ok: [[1040, .09]], items: [[1200, .08], [1500, .1]], bad: [[320, .25]] }[kind] || [[1040, .09]];
-      try { if (navigator.vibrate) navigator.vibrate(kind === "bad" ? [80, 60, 80] : kind === "items" ? [60, 50, 60] : 50); } catch (e) {}
+// [频率, 秒]：order = 扫到订单；items = 有东西要放；trk = 运单号；saved = 保存好；bad = 出错
+      const pat = { ok: [[2000, .1]], items: [[2000, .09], [2000, .09]], trk: [[2800, .1]], saved: [[1320, .12], [1980, .2]], bad: [[440, .28], [440, .28]] }[kind] || [[2000, .1]];
+      try { if (navigator.vibrate) navigator.vibrate(kind === "bad" ? [250, 80, 250] : kind === "items" ? [60, 50, 60] : 50); } catch (e) {}
       try {
+        const vol = { off: 0, mid: .25, loud: .8 }[sndVol()]; if (!vol) return;
         actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-        let tm = actx.currentTime;
-        pat.forEach(([f, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = .09;
-          o.connect(g); g.connect(actx.destination); o.start(tm); o.stop(tm + d); tm += d + .05; });
+        if (actx.state !== "running") actx.resume();   // 关过屏幕后浏览器会暂停声音
+        let tm = actx.currentTime + .01;
+        pat.forEach(([f, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = f;
+          g.gain.setValueAtTime(vol, tm); g.gain.setValueAtTime(vol, tm + d - .01); g.gain.linearRampToValueAtTime(0, tm + d);
+          o.connect(g); g.connect(actx.destination); o.start(tm); o.stop(tm + d); tm += d + .06; });
       } catch (e) {}
     }
 
@@ -660,7 +684,7 @@
     // ---------- ⚙️ 设置：语言 / 屏幕常亮 / 主题 ----------
     const theme = () => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     function paintSet() {
-      const v = { lang, wake: wakeOn ? String(wakeMin) : "off", theme: theme() };
+      const v = { lang, wake: wakeOn ? String(wakeMin) : "off", theme: theme(), vol: sndVol() };
       document.querySelectorAll("#setModal .seg").forEach(sg => sg.querySelectorAll("button").forEach(b => {
         b.classList.toggle("on", b.dataset.v === v[sg.dataset.seg]);
         if (sg.dataset.seg === "wake") b.disabled = !wakeOk;
@@ -676,6 +700,7 @@
       if (e.target === $("setModal")) return closeSet();
       const b = e.target.closest(".seg button"); if (!b || b.disabled) return;
       const k = b.closest(".seg").dataset.seg, v = b.dataset.v;
+      if (k === "vol") { store.set("pkVol", v); paintSet(); beep("items"); return; }
       if (k === "lang" && v !== lang) { lang = v; store.set("pkLang", v); repaintAll(); }
       else if (k === "wake") setWake(v);
       else if (k === "theme") { document.documentElement.setAttribute("data-theme", v); store.set("msAdminTheme", v); }
@@ -694,7 +719,7 @@
     function paintKb() { $("q").inputMode = kbOn ? "text" : "none"; $("kbBtn").classList.toggle("off", !kbOn); $("kbBtn").classList.toggle("on", kbOn); }
     $("kbBtn").onclick = () => { kbOn = !kbOn; paintKb(); $("q").blur(); setTimeout(focusQ, 50); };
     function focusQ() {
-      if (!$("cam").hidden || !$("rangeModal").hidden || !$("setModal").hidden || !$("finModal").hidden || !$("startModal").hidden || !$("sumModal").hidden || busy) return;
+      if (!$("cam").hidden || !$("rangeModal").hidden || !$("setModal").hidden || !$("finModal").hidden || !$("startModal").hidden || !$("sumModal").hidden || !$("askModal").hidden || busy) return;
       const a = document.activeElement; if (a && a !== $("q") && (a.tagName === "INPUT" || a.tagName === "SELECT")) return;
       $("q").focus({ preventScroll: true });
     }
@@ -908,7 +933,7 @@
     const photoCache = new Map(), photoLoading = new Set();
     function openParcel(p, view = false) {
       const c = canLeft(p);
-      sel = { p, on: new Set(c.filter(i => !(i.kind === "card" && i.level !== "must")).map(i => i.id)), ship: { carrier: "", trackingNo: "", trackingUrl: "", photo: "" }, needTrk: true, needPh: true, view, redo: false, urlEdit: false, nmSkip: null, nmAsk: null };
+      sel = { p, on: new Set(c.filter(i => !(i.kind === "card" && i.level !== "must")).map(i => i.id)), ship: { carrier: "", trackingNo: "", trackingUrl: "", photo: "" }, needTrk: true, needPh: store.get("pkNoPhoto") !== ymd(new Date()), view, redo: false, urlEdit: false, nmSkip: null, nmAsk: null };
       if (!view && heldTrk && modeOf(p) !== "view") { const h = heldTrk; heldTrk = ""; fillTracking(h); }
       showSel(true);
     }
@@ -984,7 +1009,7 @@
       if (ud && ud.at) body += `<div class="undone">${esc(t("undoneBy", ud.byName || (ud.by || "").split("@")[0], fmtT(ud.at), ud.returned || 0))}</div>`;
       $("result").innerHTML = `<div class="res ${cls}">${head(big)}<div class="res-body">${body}</div></div>`;
       if (fresh) { $("result").firstElementChild.classList.add("flash"); addHist(p); }
-      paintHint(); paintAct();
+      paintHint(); paintAct(); keepDraft();
       document.querySelectorAll(".row").forEach(r => r.classList.toggle("sel", r.dataset.no === p.orderNo));
     }
     const ucHtml = i => `<div class="uc"><div class="uc-h">🚫 ${esc(lang === "en" ? "Won a prize, not claimed yet — don't add it" : "中奖了，但还没领奖，先不要放")}</div>
@@ -1032,7 +1057,7 @@
       return m;
     }
     function paintHint() {
-      const h = $("scanHint");
+      const h = $("scanHint"); h.classList.remove("bad");
       if (sel && mode() !== "view" && sel.needTrk && !sel.ship.trackingNo) { h.hidden = false; h.textContent = t("nextTrk"); }
       else h.hidden = true;
     }
@@ -1046,6 +1071,7 @@
       a.hidden = false;
       const m = missing();
       a.innerHTML = m.length ? `<button class="go dis" data-save>${esc(t("still", m.join(t("sep"))))}</button>`
+        : saving ? `<button class="go dis" disabled>${esc(t("savingB"))}</button>`
         : `<button class="go" data-save ${busy ? "disabled" : ""}>${esc(sel.on.size ? t("saveBtn", sel.on.size) : t("saveEmpty"))}</button>`;
     }
     function idle() {
@@ -1066,9 +1092,51 @@
     }
 
     // ---------- 扫描 / 输入 ----------
+    // ⚠️ 这一包扫了运单号或拍了照，还没保存
+    const unsaved = () => !!sel && !busy && mode() !== "view" && !sel.redo && !!(sel.ship.trackingNo || sel.ship.photo);
+    // 按钮：[文字, 样式, 要做的事]；弹窗开着时再扫，只响错误声，不会误按
+    function askBox(h, body, btns) {
+      beep("bad"); $("q").blur();
+      $("askH").textContent = h; $("askBody").innerHTML = body; $("askBtns").innerHTML = "";
+      btns.forEach(([tx, cls, fn]) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = tx;
+        x.onclick = () => { $("askModal").hidden = true; if (fn) fn(); focusQ(); }; $("askBtns").appendChild(x); });
+      $("askModal").hidden = false;
+    }
+    const parcelBox = m => { const s = sel.ship; return `<div class="unsp"><div class="no">${noHtml(sel.p.orderNo)}</div><div>${esc(sel.p.username || "")}</div>
+        ${s.trackingNo ? `<div>🚚 ${esc(t("unsTrk"))} <b>${esc(s.trackingNo)}</b></div>` : ""}${s.photo ? `<div>📷 ${esc(t("unsPh"))}</div>` : ""}
+        ${m.length ? `<div class="mis">${esc(t("unsStill", m.join(t("sep"))))}</div>` : ""}</div>`; };
+    function askUnsaved(next, go) {
+      const m = missing();
+      askBox(t("unsH"), parcelBox(m) + `<div class="unsn">${esc(t("unsNext"))}：${noHtml(next)}</div>`, [
+        ...(m.length ? [] : [[t("unsSave"), "go gn", () => save(go)]]),
+        [t("unsBack"), m.length ? "go" : "go ghost", () => tab("tabScan")],
+        [t("unsDrop"), "linkbtn", () => { sel = null; dropDraft(); go(); }]]);
+    }
+    // 🚚 用过的运单号（这台 PDA 7 天内保存的 + 清单里已打包的）→ 在哪一张单
+    let usedMap = {};
+    try { usedMap = JSON.parse(store.get("pkUsedTrk") || "{}") || {}; } catch (e) {}
+    function markUsed(no, orderNo) {
+      Object.keys(usedMap).forEach(k => { if (usedMap[k].o === orderNo || Date.now() - usedMap[k].at > 7 * DAY) delete usedMap[k]; });
+      if (no) usedMap[no] = { o: orderNo, at: Date.now() };
+      store.set("pkUsedTrk", JSON.stringify(usedMap));
+    }
+    function usedBy(no) { const p = all.find(x => x.done && x.packed && x.packed.trackingNo === no); return p ? p.orderNo : usedMap[no] ? usedMap[no].o : ""; }
+    // 💾 还没保存的一包先记在这台 PDA（页面重开会恢复；12 小时内）
+    const dropDraft = () => store.set("pkDraft", "");
+    function keepDraft() { if (unsaved()) store.set("pkDraft", JSON.stringify({ no: sel.p.orderNo, ship: sel.ship, on: [...sel.on], needTrk: sel.needTrk, needPh: sel.needPh, at: Date.now() })); }
+    function restoreDraft() {
+      let d = null; try { d = JSON.parse(store.get("pkDraft") || "null"); } catch (e) {}
+      if (!d || sel || Date.now() - d.at > 12 * 3600000) return;
+      const p = all.find(x => x.orderNo === d.no); if (!p || p.done) return;
+      openParcel(p); Object.assign(sel, { ship: d.ship, on: new Set(d.on), needTrk: d.needTrk, needPh: d.needPh });
+      showSel(false); toast(t("restored"));
+    }
+    let saving = false, scanQ = [];   // 保存中扫到的：先记住，保存好再处理
     async function find(raw) {
       const q = String(raw || "").trim();
       if (!q) return;
+      if (saving) { scanQ.push(q); $("q").value = ""; $("q").placeholder = q; beep("trk"); toast(t("queued", q)); return; }
+      if (!$("askModal").hidden) { $("q").value = ""; beep("bad"); return; }   // 先选好上一包怎么办
       if (!sess && !(await autoStart())) { $("q").value = ""; return; }   // 还没开工：第一次扫描自动开工（不跳弹窗）
       wakeTouch();
       const n = norm(q);
@@ -1083,13 +1151,18 @@
         return;
       }
       if (!p && !isOrderNo(n) && looksTracking(n)) {
+        const ub = usedBy(n);
+        if (ub && !(open && sel.p.orderNo === ub)) { beep("bad"); badTrk(n, ub); return; }   // 已经用在别的单：不填、不记
         // 打开的包裹还没打包 → 这一下是追踪号
-        if (open) { if (sel.ship.trackingNo === n) { beep("ok"); toast(t("trkDup")); return; } setTracking(n); return; }
+        if (open) { if (sel.ship.trackingNo === n) { beep("ok"); toast(t("trkDup")); return; }
+          if (sel.needTrk && sel.ship.trackingNo) { askBox(t("swapH"), `<div class="unsp">${esc(t("swapOld"))} <b>${esc(sel.ship.trackingNo)}</b><br>${esc(t("swapNew"))} <b>${esc(n)}</b></div>`, [[t("swapKeep"), "go gn"], [t("swapGo"), "go ghost", () => setTracking(n)]]); return; }
+          setTracking(n); return; }
         // 还没开包裹就先扫到追踪号：先记下来，扫订单号后自动填进去
-        heldTrk = n; beep("ok"); paintAct(); paintHint();
+        heldTrk = n; beep("trk"); paintAct(); paintHint();
         $("result").innerHTML = `<div class="idle"><div class="big">🚚</div><b>${esc(t("trkHeld", n))}</b>${esc(t("trkHeldS"))}</div>`;
         return;
       }
+      if (unsaved()) { askUnsaved(p ? p.orderNo : n, () => find(raw)); return; }
       if (!p && n.length >= 4 && !isOrderNo(n)) { const m = all.filter(x => x.orderNo.endsWith(n)); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("tailMany", q, m.length)); }
       if (!p && !isOrderNo(n)) { const m = all.filter(x => (x.username || "").toLowerCase() === q.toLowerCase()); if (m.length === 1) p = m[0]; else if (m.length > 1) return listPick(m, t("userMany", q, m.length)); }
       if (p) { beep(canLeft(p).length ? "items" : "ok"); openParcel(p); return; }
@@ -1117,7 +1190,11 @@
       sel.needTrk = true;
       toast(`🚚 ${carrierOf(s.carrier) ? carrierOf(s.carrier).name : t("trkWord")} ${no}`);
     }
-    function setTracking(no) { fillTracking(no); beep("ok"); showSel(false); }
+    function badTrk(no, ub) {
+      const h = $("scanHint"); h.hidden = false; h.classList.add("bad"); h.textContent = t("usedTrk", no, ub.slice(-6));
+      clearTimeout(badTrk.tm); badTrk.tm = setTimeout(paintHint, 6000);
+    }
+    function setTracking(no) { fillTracking(no); beep("trk"); showSel(false); }
     function listPick(m, title) {
       beep("ok"); sel = null; paintAct(); paintHint();
       $("result").innerHTML = `<div class="note">${esc(title)}</div>` +
@@ -1150,10 +1227,22 @@
       if (!f || !sel) return;
       try { sel.ship.photo = await compress(f); beep("ok"); } catch (err) { alert(t("phFail", errText(err))); }
       showSel(false);
+      // 没有东西要放、也没有要先处理的：拍完照就自动保存
+      if (sel.ship.photo && mode() === "pack" && !sel.redo && !warns(sel.p).length && !missing().length) { toast(t("autoSave")); save(); }
     });
 
     // ---------- 💾 保存＝已放好 ----------
-    async function save() {
+    // next：保存成功后要接着做的事（开新单）
+    async function save(next) {
+      if (saving || busy || !sel) return;
+      const no = sel.p.orderNo; let ok = false;
+      try { ok = await doSave(); } finally { saving = false; }
+      const list = scanQ; scanQ = []; paintAct(); focusQ();
+      if (!ok) { if (list.length) toast(t("queueDrop")); return; }
+      if (next && (!sel || sel.p.orderNo === no)) next();
+      for (const x of list) await find(x);
+    }
+    async function doSave() {
       if (busy || !sel) return;
       if (!sess && !(await autoStart())) return;   // 还没开工：自动开工
       const m = missing();
@@ -1165,8 +1254,8 @@
       wakeTouch();
       const svr = items.filter(i => i.kind !== "claim" && i.kind !== "card"), cl = items.filter(i => i.kind === "claim");
       const card = items.find(i => i.kind === "card");   // 🆕 新人卡：只记在这一包（packDone.newCard）
-      busy = true; paintAct();
-      const failed = [];
+      busy = saving = true; paintAct(); $("q").focus({ preventScroll: true });
+      const failed = []; let net = false;
       try {
         const nmSkip = sel.nmSkip && sel.nmSkip.id ? { ...sel.nmSkip } : null;
         const skipped = canLeft(p).filter(i => i.kind !== "card" && !sel.on.has(i.id) && !(nmSkip && nmSkip.id === i.id)).map(i => ({ kind: i.kind, id: i.id, title: i.title }));
@@ -1181,10 +1270,12 @@
           try { await shipClaim(i, p.orderNo, ship); sentLog.set(p.orderNo, (sentLog.get(p.orderNo) || []).concat([i])); }
           catch (e) { failed.push(`${tr(i, "title")}：${errText(e)}`); }
         }
-      } catch (e) { failed.push(errText(e)); }
+      } catch (e) { net = isNet(e); failed.push(errText(e)); }
       busy = false;
+      if (net) {   // 网络问题：资料都留在画面上，按一下再试
+        saving = false; askBox(t("netH"), parcelBox([]) + `<div class="unsn">${esc(t("netB"))}</div>`, [[t("netRetry"), "go gn", () => save()], [t("unsBack2"), "go ghost"]]); return false; }
       if (failed.length) { beep("bad"); alert(t("partFail") + "\n\n" + failed.join("\n")); }
-      else { beep("ok"); toast(t("savedOk")); }
+      else { beep("saved"); toast(t("savedOk")); markUsed(ship.trackingNo, p.orderNo); dropDraft(); }
       if (ship.photo) photoCache.set(p.orderNo, ship.photo); else photoCache.delete(p.orderNo);
       if (sel && sel.p.orderNo === p.orderNo) sel.redo = false;
       // 💰 省读取：只重新查这一位买家今天的包裹（不用整批重读）；出错或超过 10 分钟才整批重读
@@ -1194,7 +1285,7 @@
       } else await refreshBuyer(p, items);
       // 保存好了：显示这一包的打包结果（没勾的东西还在，要放的话按「✏️ 打包这一包」）
       if (!failed.length && sel && sel.p.orderNo === p.orderNo && sel.p.done) { sel.view = true; showSel(false); }
-      focusQ();
+      return !failed.length;
     }
 
     // 保存后只更新这一位买家的包裹 + 从「全部待寄」拿掉刚放进去的东西
@@ -1358,7 +1449,7 @@
         for (const i of (sentLog.get(p.orderNo) || []).filter(i => i.kind === "claim")) {
           try { await claimDb.ref(`draw_private/claimBatches/${i.bid}/items/${i.key}`).update({ shipped: false }); cl++; claimItems.push(i); } catch (e) {}
         }
-        sentLog.delete(p.orderNo);
+        sentLog.delete(p.orderNo); markUsed("", p.orderNo);
         const n = r.smallGifts + r.prizes + r.redemptions + cl;
         alert(t("undone", n) + (r.welcome ? t("undoWelcome", r.welcome) : "") + (r.kept ? t("undoKept", r.kept) : ""));
       } catch (e) { alert("❌ " + errText(e)); }
@@ -1599,12 +1690,21 @@
     $("q").addEventListener("keydown", e => {
       if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) { if (!$("q").value.trim()) return; e.preventDefault(); find($("q").value); }
     });
+    // 扫描枪打字时光标不在扫描栏（刚点过勾选框 / 按钮）→ 自动转回扫描栏，不漏扫
+    document.addEventListener("keydown", e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 && e.key !== "Enter") return;
+      const a = document.activeElement, typing = a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox"));
+      if (typing) return;
+      if (!$("askModal").hidden) { e.preventDefault(); if (e.key === "Enter") beep("bad"); return; }   // 弹窗开着：扫描不能误按按钮
+      if (e.key !== "Enter") focusQ();
+    }, true);
     $("camBtn").onclick = openCam;
     $("camClose").onclick = closeCam;
     // 🔄 重新整理：也清掉扫描页上的这一包（画面回到空白，等下一次扫描）
     $("reloadBtn").onclick = () => {
-      if (busy) return;
-      sel = null; $("result").innerHTML = ""; $("q").value = ""; $("q").placeholder = t("qPh");
+      if (busy || saving) return;
+      if (!unsaved()) { sel = null; $("result").innerHTML = ""; }
+       $("q").value = ""; $("q").placeholder = t("qPh");
       toast("🔄 " + t("loading")); load(); focusQ();
     };
     document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "tabScan") focusQ(); });
@@ -1615,15 +1715,15 @@
       const el = e.target;
       if (!sel) return;
       if (el.dataset.need === "trk") { sel.needTrk = el.checked; showSel(false); }
-      else if (el.dataset.need === "ph") { sel.needPh = el.checked; showSel(false); }
+      else if (el.dataset.need === "ph") { sel.needPh = el.checked; store.set("pkNoPhoto", el.checked ? "" : ymd(new Date())); showSel(false); }   // 📷 今天都照这个选择，明天自动恢复要拍照
       else if (el.dataset.sf === "carrier") { sel.ship.carrier = el.value; sel.ship.trackingUrl = linkOf(el.value, sel.ship.trackingNo); showSel(false); }
-      else if (el.dataset.sf === "trackingNo") { const n = norm(el.value); sel.ship.trackingNo = n; if (n) { const g = guessCarrier(n); if (g && carrierOf(g) && !sel.ship.carrier) sel.ship.carrier = g; sel.ship.trackingUrl = linkOf(sel.ship.carrier, n) || sel.ship.trackingUrl; } showSel(false); }
+      else if (el.dataset.sf === "trackingNo") { const n = norm(el.value), ub = n && usedBy(n); if (ub && ub !== sel.p.orderNo) { beep("bad"); showSel(false); badTrk(n, ub); return; } sel.ship.trackingNo = n; if (n) { const g = guessCarrier(n); if (g && carrierOf(g) && !sel.ship.carrier) sel.ship.carrier = g; sel.ship.trackingUrl = linkOf(sel.ship.carrier, n) || sel.ship.trackingUrl; } showSel(false); }
       else if (el.dataset.sf === "trackingUrl") { sel.ship.trackingUrl = el.value.trim(); paintAct(); }
     });
     $("result").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.sf) { e.preventDefault(); e.target.blur(); } });
     document.addEventListener("click", e => {
       const el = e.target;
-      if (el.closest("#setModal") || el.closest("#finModal")) return;
+      if (el.closest("#setModal") || el.closest("#finModal") || el.closest("#askModal")) return;
       const z = el.closest("[data-zoom]");
       if (z) { e.preventDefault(); const d = document.createElement("div"); d.className = "zoom"; d.innerHTML = `<img src="${esc(z.getAttribute("src"))}" alt="">`; d.onclick = () => d.remove(); document.body.appendChild(d); return; }
       const nc = el.closest("[data-nmcant]");
@@ -1647,7 +1747,10 @@
       if (el.closest("[data-urledit]") && sel) { sel.urlEdit = true; showSel(false); const u = document.querySelector(".urlin"); if (u) u.focus(); return; }
       if (el.closest("[data-undo]") && sel && !busy) { undo(sel.p); return; }
       const row = el.closest(".row[data-no], .hrow[data-no]");
-      if (row) { const p = all.find(x => x.orderNo === row.dataset.no); if (p) { tab("tabScan"); openParcel(p, true); setTimeout(focusQ, 0); } return; }   // 点 = 查看
+      if (row) { const p = all.find(x => x.orderNo === row.dataset.no); if (p) {
+        if (sel && sel.p === p && unsaved()) { tab("tabScan"); return; }   // 点回同一包：保留填好的资料
+        const go = () => { tab("tabScan"); openParcel(p, true); setTimeout(focusQ, 0); };
+        unsaved() ? askUnsaved(p.orderNo, go) : go(); } return; }   // 点 = 查看
       if (!el.closest("input, button, a, select, textarea, label, summary, details")) setTimeout(focusQ, 0);
     });
 
@@ -1660,7 +1763,7 @@
       await loadCarriers();
       const first = load(); setupClaims(); wakeGet();
       if (!haveRange) openRange(); else focusQ();
-      first.then(checkSession);   // ⏱ 开工中？没有就跳「▶ 开工」
+      first.then(() => { restoreDraft(); return checkSession(); });   // ⏱ 开工中？没有就跳「▶ 开工」
     });
   </script>
 </body>
