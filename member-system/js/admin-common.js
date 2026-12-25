@@ -505,6 +505,7 @@ export const NAV_GROUPS = [
     ["newMember", "newmember.html", "🎉", "新会员奖励", "nmBadge"],
     ["checkin", "checkin.html", "📅", "签到记录"],
     ["tiers", "tiers.html", "💎", "会员等级"],
+    ["pointsStats", "points-stats.html", "📊", "积分来源"],
   ] },
   { label: "商城", items: [
     ["rewards", "rewards.html", "🛍️", "商城奖品"],
@@ -775,7 +776,7 @@ const NAV_PERM = {
   shipping: ["member.redeem", "member.prizes"],
   gifts: ["member.prizes", "draw.claims"],   // 🎁 指定小礼物：中奖奖品或领奖追踪权限
   pack: "pack",
-  faq: "member", changelog: "_owner", points: "_owner", push: "_owner",   // _owner：没有人会被勾这一项 = 只有店主
+  faq: "member", changelog: "_owner", points: "_owner", pointsStats: "_owner", push: "_owner",   // _owner：没有人会被勾这一项 = 只有店主
 };
 // 权限可以是一个，或一组（有其中一项就可以）
 const canAny = (access, k) => Array.isArray(k) ? k.some(x => can(access, x)) : can(access, k);
