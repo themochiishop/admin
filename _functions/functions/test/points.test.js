@@ -13,7 +13,7 @@ const val = v => (v && typeof v.toMillis === "function" ? v.toMillis() : v);
 const pathGet = (o, f) => f.split(".").reduce((x, k) => (x == null ? x : x[k]), o);
 function fakeDb(seed = {}) {
   const data = new Map(Object.entries(seed));
-  const snapOf = r => { const d = data.get(r.path); return { exists: d !== undefined, data: () => d, id: r.id, ref: r }; };
+  const snapOf = r => { const d = data.get(r.path); return { exists: d !== undefined, data: () => d, id: r.id, ref: r, updateTime: d }; };   // 每次写入都是新物件 → 当作更新时间
   const test = (d, [f, op, v]) => {
     const x = val(pathGet(d, f)), y = val(v);
     if (op === "==") return x === y;
@@ -37,7 +37,8 @@ function fakeDb(seed = {}) {
     const r = { kind: "doc", path, id: path.split("/").pop(),
       get: async () => snapOf(r),
       set: async (d, o) => { data.set(path, o && o.merge ? { ...(data.get(path) || {}), ...d } : d); },
-      update: async d => { if (!data.has(path)) throw new Error("NOT_FOUND " + path);
+      update: async (d, pre) => { if (!data.has(path)) throw new Error("NOT_FOUND " + path);
+        if (pre && pre.lastUpdateTime !== data.get(path)) throw Object.assign(new Error("FAILED_PRECONDITION"), { code: 9 });
         const n = { ...data.get(path), ...d }; Object.keys(d).forEach(k => { if (FieldValue.delete().isEqual(d[k])) delete n[k]; }); data.set(path, n); },
       create: async d => { if (data.has(path)) throw new Error("ALREADY_EXISTS " + path); data.set(path, d); },
       delete: async () => { data.delete(path); } };
@@ -289,4 +290,24 @@ test("后台：只有店主；比对列出不一样的；打开要先确认 Apps
   const off = await pt.ptDisable(db, OWNER);
   assert.equal((await pt.ptStatus(db, OWNER)).on, false);
   assert.equal(off.cleared, 1); assert.equal("bal" in db.data.get("members/u1"), false);   // 关掉 → 余额删掉，网页改回读积分记录
+});
+
+test("余额：两笔积分同时触发，慢的那次读到旧记录也不会盖掉新的余额", async () => {
+  const db = fakeDb({ ...on, "members/u1": {}, "pointsLedger/a": { uid: "u1", delta: 10, availableAt: ts(T0 - DAY) } });
+  let first = true;
+  const slow = { ...db, collection: c => {
+    const o = db.collection(c);
+    if (c !== "pointsLedger") return o;
+    return { ...o, where: (...a) => { const q = o.where(...a); return { ...q, get: async () => {
+      const s = await q.get();
+      if (first) {   // 读完之后、写入之前：第二笔积分进来，而且先算完
+        first = false;
+        db.data.set("pointsLedger/b", { uid: "u1", delta: 5, availableAt: ts(T0 - DAY) });
+        await pt.refreshBal(db, ctx(), "u1");
+      }
+      return s;
+    } }; } };
+  } };
+  await pt.refreshBal(slow, ctx(), "u1");
+  assert.equal(db.data.get("members/u1").bal.sum, 15);
 });

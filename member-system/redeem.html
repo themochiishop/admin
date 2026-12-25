@@ -86,8 +86,8 @@
   <script type="module">
     import { db } from "./js/firebase-config.js";
     import {
-      collection, query, where, getDocs, getDoc, doc, limit, setDoc, updateDoc,
-      writeBatch, serverTimestamp, increment, orderBy
+      collection, query, where, getDocs, getDoc, doc, limit,
+      runTransaction, serverTimestamp, increment, orderBy
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
     import {
       requireAdmin, renderAdminNav, esc, toDate, fmtDate, computeBalance, compressImage,
@@ -510,6 +510,36 @@
         : `<div class="meta">本期第 ${n + 1} 次兑换（上限 ${max} 次）</div>`;
     }
 
+    // ---------- 🔒 写入前先看这一笔现在的状态 ----------
+    // 两个人（或两个分页）同时处理、会员刚好取消时：只有第一个算数，后面的会提示，不会重复扣分 / 退分 / 扣库存
+    const ST_TXT = { pending: "待审核", approved: "已批准", rejected: "已拒绝", cancelled: "已取消", shipped: "已发货", problem: "配送异常", completed: "已完成" };
+    async function freshRed(tx, r, okStatus) {
+      const ref = doc(db, "redemptions", r.id);
+      const s = await tx.get(ref);
+      const cur = s.exists() ? s.data() : {};
+      if (!okStatus.includes(cur.status)) {
+        const e = new Error(`这一笔已经被处理过了（现在是「${ST_TXT[cur.status] || cur.status || "不存在"}」），画面会重新载入。`);
+        e.stale = true;
+        throw e;
+      }
+      return { ref, cur };
+    }
+    const updateIf = (r, okStatus, data) => runTransaction(db, async tx => {
+      const { ref } = await freshRed(tx, r, okStatus);
+      tx.update(ref, data);
+    });
+    // 待发货可以做的状态；按了「修改物流资料」的那一笔实际上还是已发货
+    const openSt = r => r._reopen ? ["approved", "problem", "shipped"] : ["approved", "problem"];
+    // 库存加减（总库存 + 款式；没设定库存的不动）
+    function stockPatch(reward, variantId, n) {
+      const out = {};
+      if (reward && typeof reward.stock === "number") out.stock = increment(n);
+      const v = variantId && reward && reward.variants ? reward.variants[variantId] : null;
+      if (v && typeof v.stock === "number") out[`variants.${variantId}.stock`] = increment(n);
+      return Object.keys(out).length ? out : null;
+    }
+    const rewardIn = async (tx, id) => { const s = await tx.get(doc(db, "rewards", id)); return s.exists() ? s.data() : null; };
+
     // ---------- 批准 / 拒绝 ----------
     async function approve(r, note, test, dv) {
       const rewardSnap = await getDoc(doc(db, "rewards", r.rewardId));
@@ -529,7 +559,7 @@
           !confirm(`款式「${vr.name}」的库存已经是 0，仍要批准吗？`)) return false;
 
       // 优惠券：共用优惠码（存在只有管理员能读的 rewardSecrets）；没有就从券码库取一组
-      let couponCode = null, fromPool = false;
+      let couponCode = null, poolIds = [];
       if (reward && reward.type === "coupon") {
         const secret = await getDoc(doc(db, "rewardSecrets", r.rewardId));
         const sx = secret.exists() ? secret.data() : {};
@@ -548,50 +578,46 @@
           couponCode = "TEST-" + r.id.slice(0, 6).toUpperCase();   // 测试：不用掉券码库
         } else {
           const cs = await getDocs(query(collection(db, "coupons"),
-            where("rewardId", "==", r.rewardId), where("used", "==", false), limit(1)));
+            where("rewardId", "==", r.rewardId), where("used", "==", false), limit(5)));
           if (cs.empty) {
             alert("这个优惠券奖品还没设定优惠码，券码库也用完了。请先到「商城奖品」设定优惠码。");
             return false;
           }
-          couponCode = cs.docs[0].id;
-          fromPool = true;
+          poolIds = cs.docs.map(d => d.id);   // 写入时再确认哪一组真的还没用（同时批准两笔不会给到同一组）
         }
       }
 
-      const batch = writeBatch(db);
-      const update = { status: "approved", decidedAt: serverTimestamp() };
-      if (test) update.test = true;
-      const nf = noteFields(note);
-      if (nf.note) Object.assign(update, nf);
-      if (couponCode) update.couponCode = couponCode;
-      if (dv) Object.assign(update, dv);   // 📦 实体奖品的寄送方式（和地址）
-      if (r.ciGift && r.backorder && !test) update.backorder = false;   // 补货中 → 批准时才扣库存
-      // 🧪 标成测试：测试兑换不占库存 → 建立时保留的库存加回去
-      const giveBack = test && r.reserved === true;
-      batch.update(doc(db, "redemptions", r.id), update);
-      // 0 积分（签到达人礼物、福利赠送）不写扣分记录，积分明细不会多一行 0
-      if (r.cost > 0) batch.set(doc(collection(db, "pointsLedger")), {
-        uid: r.uid, delta: -r.cost, reason: "兑换：" + r.rewardName, orderNo: null,
-        redemptionId: r.id, availableAt: serverTimestamp(), createdAt: serverTimestamp()
-      });
-      if (fromPool) {
-        batch.update(doc(db, "coupons", couponCode), {
-          used: true, usedBy: r.uid, redemptionId: r.id, usedAt: serverTimestamp()
+      await runTransaction(db, async tx => {
+        const { ref, cur } = await freshRed(tx, r, ["pending"]);
+        const rw = await rewardIn(tx, r.rewardId);
+        let code = couponCode, fromPool = false;
+        if (poolIds.length) {
+          for (const id of poolIds) {
+            const c = await tx.get(doc(db, "coupons", id));
+            if (c.exists() && c.data().used === false) { code = id; fromPool = true; break; }
+          }
+          if (!code) throw new Error("券码刚好被别的兑换用掉了，请再按一次批准");
+        }
+        const reserved = cur.reserved === true || (cur.ciGift === true && !cur.backorder);
+        const update = { status: "approved", decidedAt: serverTimestamp() };
+        if (test) update.test = true;
+        const nf = noteFields(note);
+        if (nf.note) Object.assign(update, nf);
+        if (code) update.couponCode = code;
+        if (dv) Object.assign(update, dv);   // 📦 实体奖品的寄送方式（和地址）
+        if (cur.ciGift && cur.backorder && !test) update.backorder = false;   // 补货中 → 批准时才扣库存
+        tx.update(ref, update);
+        // 0 积分（签到达人礼物、福利赠送）不写扣分记录，积分明细不会多一行 0
+        if (r.cost > 0) tx.set(doc(collection(db, "pointsLedger")), {
+          uid: r.uid, delta: -r.cost, reason: "兑换：" + r.rewardName, orderNo: null,
+          redemptionId: r.id, availableAt: serverTimestamp(), createdAt: serverTimestamp()
         });
-      }
-      if (!test && !ciReserved && reward && typeof reward.stock === "number") {
-        batch.update(doc(db, "rewards", r.rewardId), { stock: increment(-1) });
-      }
-      if (!test && !ciReserved && vr && typeof vr.stock === "number") {
-        batch.update(doc(db, "rewards", r.rewardId), { [`variants.${r.variantId}.stock`]: increment(-1) });
-      }
-      if (giveBack) {
-        const back = {};
-        if (reward && typeof reward.stock === "number") back.stock = increment(1);
-        if (vr && typeof vr.stock === "number") back[`variants.${r.variantId}.stock`] = increment(1);
-        if (Object.keys(back).length) batch.update(doc(db, "rewards", r.rewardId), back);
-      }
-      await batch.commit();
+        if (fromPool) tx.update(doc(db, "coupons", code), { used: true, usedBy: r.uid, redemptionId: r.id, usedAt: serverTimestamp() });
+        // 🧪 标成测试：测试兑换不占库存 → 建立时保留的库存加回去；真实的：建立时没扣过才扣
+        const n = test ? (cur.reserved === true ? 1 : 0) : (reserved ? 0 : -1);
+        const sp = n ? stockPatch(rw, r.variantId, n) : null;
+        if (sp) tx.update(doc(db, "rewards", r.rewardId), sp);
+      });
       return true;
     }
 
@@ -602,20 +628,13 @@
       const nf = noteFields(note);
       if (nf.note) Object.assign(update, nf);
       // 建立时扣过的库存加回去：🛍️ 会员经后端兑换（reserved，含款式）、🏅 签到达人礼物（补货中的除外）
-      if (r.reserved === true || (r.ciGift && !r.backorder)) {
-        const rs = await getDoc(doc(db, "rewards", r.rewardId));
-        const rw = rs.exists() ? rs.data() : null;
-        const batch = writeBatch(db);
-        batch.update(doc(db, "redemptions", r.id), update);
-        const back = {};
-        if (rw && typeof rw.stock === "number") back.stock = increment(1);
-        const vr = r.variantId && rw && rw.variants ? rw.variants[r.variantId] : null;
-        if (vr && typeof vr.stock === "number") back[`variants.${r.variantId}.stock`] = increment(1);
-        if (Object.keys(back).length) batch.update(doc(db, "rewards", r.rewardId), back);
-        await batch.commit();
-        return true;
-      }
-      await updateDoc(doc(db, "redemptions", r.id), update);
+      await runTransaction(db, async tx => {
+        const { ref, cur } = await freshRed(tx, r, ["pending"]);
+        const back = cur.reserved === true || (cur.ciGift && !cur.backorder);
+        const sp = back ? stockPatch(await rewardIn(tx, r.rewardId), r.variantId, 1) : null;
+        tx.update(ref, update);
+        if (sp) tx.update(doc(db, "rewards", r.rewardId), sp);
+      });
       return true;
     }
 
@@ -626,21 +645,18 @@
       if (why === null) return false;
       if (!await previewSend({ title: "取消兑换并退回积分", to: whoOf(r), danger: true, okText: "确认取消并退回",
         rows: [["奖品", r.rewardName], ["退回积分", `+${r.cost} 分`]], note: why.trim(), noteLabel: "会员看到的取消原因" })) return false;
-      const rewardSnap = await getDoc(doc(db, "rewards", r.rewardId));
-      const reward = rewardSnap.exists() ? rewardSnap.data() : null;
-      const batch = writeBatch(db);
-      batch.update(doc(db, "redemptions", r.id), {
-        status: "cancelled", adminCancelled: true, cancelledAt: serverTimestamp(), cancelNote: why.trim(), cancelledBy: adminEmail
+      await runTransaction(db, async tx => {
+        const { ref, cur } = await freshRed(tx, r, openSt(r));
+        // 测试的、补货中还没扣库存的签到达人礼物：不加回
+        const back = !cur.test && !(cur.ciGift && cur.backorder);
+        const sp = back ? stockPatch(await rewardIn(tx, r.rewardId), r.variantId, 1) : null;
+        tx.update(ref, { status: "cancelled", adminCancelled: true, cancelledAt: serverTimestamp(), cancelNote: why.trim(), cancelledBy: adminEmail });
+        if (r.cost > 0) tx.set(doc(collection(db, "pointsLedger")), {
+          uid: r.uid, delta: r.cost, reason: "兑换取消退回：" + r.rewardName, orderNo: null,
+          redemptionId: r.id, availableAt: serverTimestamp(), createdAt: serverTimestamp()
+        });
+        if (sp) tx.update(doc(db, "rewards", r.rewardId), sp);
       });
-      if (r.cost > 0) batch.set(doc(collection(db, "pointsLedger")), {
-        uid: r.uid, delta: r.cost, reason: "兑换取消退回：" + r.rewardName, orderNo: null,
-        redemptionId: r.id, availableAt: serverTimestamp(), createdAt: serverTimestamp()
-      });
-      // 补货中、还没扣库存的签到达人礼物不加回
-      if (!r.test && !(r.ciGift && r.backorder) && reward && typeof reward.stock === "number") batch.update(doc(db, "rewards", r.rewardId), { stock: increment(1) });
-      const vr = r.variantId && reward && reward.variants ? reward.variants[r.variantId] : null;
-      if (!r.test && vr && typeof vr.stock === "number") batch.update(doc(db, "rewards", r.rewardId), { [`variants.${r.variantId}.stock`]: increment(1) });
-      await batch.commit();
       return true;
     }
 
@@ -783,7 +799,7 @@
           if (dv.error) { alert(dv.error); ok = false; }
           else if (!await confirmSimple(`把「${r.rewardName}」的寄送方式改为「${dlvLabel(dv)}」？会员那边会看到新的寄送方式。`)) ok = false;
           else {
-            await updateDoc(doc(db, "redemptions", r.id), dv);
+            await updateIf(r, openSt(r), dv);
             logAdmin("redeem", `更改寄送方式：${(members[r.uid] || {}).name || "会员"} 的「${r.rewardName}」→ ${dlvLabel(dv)}`, "redeem.html#toShip");
           }
         }
@@ -792,7 +808,7 @@
           if (!await previewSend({ title: "标记已随订单寄出", to: whoOf(r), okText: "📦 确认已寄出",
             rows: [["奖品", r.rewardName], ["订单号", v("orderNo").replace(/\s/g, "").toUpperCase()]],
             note: readNoteBox(item.querySelector(".nt-ship")), noteLabel: "会员看到的发货留言" })) ok = false;
-          else await updateDoc(doc(db, "redemptions", r.id), {
+          else await updateIf(r, openSt(r), {
             status: "shipped", shippedAt: serverTimestamp(),
             shipping: { withOrder: true, orderNo: v("orderNo").replace(/\s/g, "").toUpperCase().slice(0, 40), ...noteFields(readNoteBox(item.querySelector(".nt-ship"))), by: adminEmail },
             problemNote: null,
@@ -803,13 +819,13 @@
           const toTest = !isTest(r);
           if (!confirm(toTest ? "改为 🧪 测试？库存会加回 1，这笔不算进数据。" : "改为 ✅ 真实兑换？库存会扣 1。")) ok = false;
           else {
-            const rs = await getDoc(doc(db, "rewards", r.rewardId));
-            const batch = writeBatch(db);
-            batch.update(doc(db, "redemptions", r.id), { test: toTest });
-            if (rs.exists() && typeof rs.data().stock === "number" && r.status !== "cancelled" && r.status !== "rejected") {
-              batch.update(doc(db, "rewards", r.rewardId), { stock: increment(toTest ? 1 : -1) });
-            }
-            await batch.commit();
+            await runTransaction(db, async tx => {
+              const { ref, cur } = await freshRed(tx, r, ["approved", "problem", "shipped", "completed"]);
+              if ((cur.test === true) === toTest) return;   // 别人刚改过了
+              const sp = cur.ciGift && cur.backorder ? null : stockPatch(await rewardIn(tx, r.rewardId), r.variantId, toTest ? 1 : -1);
+              tx.update(ref, { test: toTest });
+              if (sp) tx.update(doc(db, "rewards", r.rewardId), sp);
+            });
           }
         }
         if (act === "reject") ok = await reject(r, readNoteBox(item.querySelector(".nt-review")));
@@ -824,7 +840,7 @@
               ["发货图片", (shipPhotos[r.id] || []).length ? `${shipPhotos[r.id].length} 张` : ""]],
             note: noteFromDoc(s.note, s.noteI18n), noteLabel: "会员看到的发货留言" })) ok = false;
           else {
-            await updateDoc(doc(db, "redemptions", r.id), {
+            await updateIf(r, openSt(r), {
               status: "shipped",
               shippedAt: serverTimestamp(),
               shipping: { ...s, photos: shipPhotos[r.id] || [], by: adminEmail },
@@ -837,11 +853,11 @@
           const why = prompt("配送异常的原因（会员看得到，例如：地址不完整、包裹被退回）：", "");
           if (why === null) ok = false;
           else if (!await previewSend({ title: "标记配送异常", to: whoOf(r), rows: [["奖品", r.rewardName]], note: why.trim(), noteLabel: "会员看到的原因" })) ok = false;
-          else await updateDoc(doc(db, "redemptions", r.id), { status: "problem", problemAt: serverTimestamp(), problemNote: why.trim() });
+          else await updateIf(r, ["shipped"], { status: "problem", problemAt: serverTimestamp(), problemNote: why.trim() });
         }
         if (act === "complete") {
           if (!await confirmSimple("手动标记这笔兑换已完成？")) ok = false;
-          else await updateDoc(doc(db, "redemptions", r.id), { status: "completed", completedAt: serverTimestamp(), adminCompleted: true });
+          else await updateIf(r, ["shipped"], { status: "completed", completedAt: serverTimestamp(), adminCompleted: true });
         }
         const LOG = { approve: "批准兑换", reject: "拒绝兑换", cancel: "取消兑换并退回积分", ship: "兑换已发货", shipWithOrder: "兑换已随单寄出",
           problem: "标记配送异常", complete: "标记兑换完成", toggleTest: isTest(r) ? "改为真实兑换" : "改为测试兑换" };
@@ -850,7 +866,8 @@
         else buttons.forEach(b => b.disabled = false);
       } catch (err) {
         alert("操作失败：" + err.message);
-        buttons.forEach(b => b.disabled = false);
+        if (err.stale) await load().catch(() => {});
+        else buttons.forEach(b => b.disabled = false);
       }
     });
 

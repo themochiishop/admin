@@ -324,7 +324,7 @@
     import { db, app } from "./js/firebase-config.js";
     import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
     import {
-      collection, getDocs, getDoc, doc, addDoc, updateDoc, setDoc, writeBatch, serverTimestamp, deleteField, Timestamp,
+      collection, getDocs, getDoc, doc, addDoc, updateDoc, setDoc, writeBatch, serverTimestamp, deleteField, Timestamp, runTransaction,
       query, where
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
     import { requireAdmin, renderAdminNav, logAdmin, esc, COUPON_FORMATS, DEFAULT_SHOP_CATS, catOf, toDate, fmtDate } from "./js/admin-common.js";
@@ -558,6 +558,18 @@ $("rimage").addEventListener("change", async () => {
 // ---------- 🎨 款式 ----------
 // variants 存成 { 款式ID: { name, image, order, stock } }（用 ID 当钥匙，Firestore 规则才能检查会员选的款式）
 let variantRows = [];   // [{ id, name, image, stock }]
+// 📦 打开编辑时的库存：储存时没改过的库存用资料库现在的数字（编辑到一半会员兑换了，不会把扣掉的库存盖回去）
+let openStock = { main: null, variants: {} };
+function keepLiveStock(data, cur) {
+  const ids = Object.keys(data.variants);
+  if (!ids.length) { if (data.stock === openStock.main && !Object.keys(cur.variants || {}).length) data.stock = cur.stock ?? null; return; }
+  ids.forEach(id => {
+    const now = (cur.variants || {})[id];
+    if (now && id in openStock.variants && data.variants[id].stock === openStock.variants[id]) data.variants[id].stock = now.stock ?? null;
+  });
+  const all = ids.map(id => data.variants[id].stock);
+  data.stock = all.every(n => typeof n === "number") ? all.reduce((a, n) => a + n, 0) : null;
+}
 const MAX_VARIANTS = 20;   // 最多 20 款（款式图片存在 Firebase Storage，奖品资料里只存链接）
 function renderVariants() {
   $("varList").innerHTML = variantRows.map((v, i) => `
@@ -1125,6 +1137,7 @@ $("rimageRemove").addEventListener("click", () => {
       galleryRows = Array.isArray(r && r.gallery) ? r.gallery.filter(u => typeof u === "string" && u).slice(0, GAL_MAX) : [];
       variantRows = Object.entries((r && r.variants) || {}).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
         .map(([id, v]) => ({ id, name: v.name || "", image: v.image || "", stock: typeof v.stock === "number" ? v.stock : null }));
+      openStock = { main: r && typeof r.stock === "number" ? r.stock : null, variants: Object.fromEntries(variantRows.map(v => [v.id, v.stock])) };
       renderVariants();
       renderGallery();
 $("rimage").value = "";
@@ -1284,7 +1297,13 @@ showPreview(currentImage);
       try {
         const id = $("rid").value;
         let rid = id;
-        if (id) await updateDoc(doc(db, "rewards", id), { ...data, couponCode: deleteField() });
+        if (id) await runTransaction(db, async tx => {
+          const ref = doc(db, "rewards", id), s = await tx.get(ref);
+          if (!s.exists()) throw new Error("这个奖品已经被删除");
+          const out = { ...data, variants: Object.fromEntries(Object.entries(data.variants).map(([k, v]) => [k, { ...v }])) };
+          keepLiveStock(out, s.data());
+          tx.update(ref, { ...out, couponCode: deleteField() });
+        });
         else rid = (await addDoc(collection(db, "rewards"), { ...data, createdAt: serverTimestamp() })).id;
         // 每一组的平台名称（和 couponCodes 一一对应；第 1 组 = 主券名称）
         const names = data.type === "coupon" ? formPairs().map(x => x.name) : [];

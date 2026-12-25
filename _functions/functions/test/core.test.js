@@ -146,7 +146,10 @@ test("每人只能兑换一次（含批准后取消退分）；批准前自己�
   const m = await newMember();
   const t = T0 + 2 * DAY;
   const r1 = await core.nmRedeem(db, at(m.ctx, t), { txId: tid() });
+  const stockNow = async () => (await db.doc("settings/newMember").get()).data().stock;
+  const held = await stockNow();
   await core.nmMemberCancel(db, at(m.ctx, t + 1000), { txId: tid(), rid: r1.rid });
+  assert.equal(await stockNow(), held + 1);   // 兑换时扣的库存要加回去
   const r2 = await core.nmRedeem(db, at(m.ctx, t + 2000), { txId: tid() });
   assert.notEqual(r1.rid, r2.rid);
   await admin("nmApprove", at(OWNER, t + 3000), { rid: r2.rid });

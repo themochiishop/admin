@@ -438,7 +438,7 @@ async function nmMemberCancel(db, ctx, data = {}) {
     if (reward.uid !== ctx.uid) fail("nm/no-perm", "没有权限", "permission-denied");
     if (reward.status !== S.APPROVAL) fail("nm/bad-move", "已经批准，不能自己取消，请联系客服");
     return finishCancel(tx, db, ctx, { ref, reward, red, settingsRef, settings, to: S.CANCELLED,
-      by: ctx.uid, reason: "会员自行取消", redExtra: { status: "cancelled" }, action: "memberCancel", txId: data.txId });
+      by: ctx.uid, reason: "会员自行取消", restoreStock: true, redExtra: { status: "cancelled" }, action: "memberCancel", txId: data.txId });
   });
 }
 
