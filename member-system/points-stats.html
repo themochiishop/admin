@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/jpeg" href="../logo.png">
+  <title>积分来源 · 会员系统 Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/theme.js"></script>
+  <style>
+    .bar-row { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .bar-row .tabs { margin: 0; flex-wrap: wrap; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .kpi .l { font-size: .8rem; color: var(--muted); } .kpi .n { font-size: 1.5rem; font-weight: 700; color: var(--ink); } .kpi .s { font-size: .76rem; color: var(--muted); }
+    .scroll { overflow-x: auto; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .tbl th, .tbl td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+    .tbl th { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+    .tbl .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .hb { min-width: 90px; width: 34%; } .hb i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: #db2777; min-width: 2px; }
+    @media (max-width: 700px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tbl { font-size: .8rem; } .tbl th, .tbl td { padding: 7px 5px; } .hb { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="gate" class="gate"><div class="gate-card"><p>载入中…</p></div></div>
+  <div id="app" class="hidden">
+    <header id="adminHeader"></header>
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h2>📊 积分来源</h2>
+          <p class="muted">积分从哪里来、换去哪里、谁换固本最多。只看不改。</p>
+        </div>
+        <button class="btn btn-ghost" id="reloadBtn">🔄 重新读取</button>
+      </div>
+      <div class="bar-row">
+        <div class="tabs" id="range">
+          <button data-r="month" class="active">这个月</button><button data-r="last">上个月</button><button data-r="d90">近 90 天</button><button data-r="all">全部</button>
+        </div>
+        <label class="inline"><input type="checkbox" id="withInternal"> 包括内部会员</label>
+      </div>
+      <div id="out"><p class="empty">读取中…</p></div>
+      <p class="meta" id="readNote"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db } from "./js/firebase-config.js";
+    import { collection, getDocs } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import { requireAdmin, renderAdminNav, esc } from "./js/admin-common.js";
+    import { pointStats } from "./js/points-stats.js";
+
+    const $ = id => document.getElementById(id);
+    renderAdminNav("pointsStats");
+    let data = null, range = "month", sortBy = "coupons";
+    const num = n => Math.round(n).toLocaleString("en-US");
+    const pct = (a, b) => b > 0 ? Math.round(a / b * 100) + "%" : "-";
+
+    function bounds() {
+      const d = new Date(), m = k => +new Date(d.getFullYear(), d.getMonth() + k, 1);
+      return range === "month" ? { from: m(0) } : range === "last" ? { from: m(-1), to: m(0) } : range === "d90" ? { from: Date.now() - 90 * 86400000 } : {};
+    }
+    async function load() {
+      $("reloadBtn").disabled = true;
+      try {
+        const [l, r, m, b] = await Promise.all(["pointsLedger", "redemptions", "members", "bindings"].map(c => getDocs(collection(db, c))));
+        const rows = s => s.docs.map(d => ({ ...d.data(), id: d.id }));
+        const accts = {};
+        rows(b).forEach(x => { if (x.uid && x.username) (accts[x.uid] = accts[x.uid] || []).push(x.username); });
+        data = { ledger: rows(l), reds: rows(r), members: Object.fromEntries(rows(m).map(x => [x.id, x])), accts };
+        $("readNote").textContent = `读了 ${num(l.size)} 笔积分记录、${num(r.size)} 笔兑换、${num(m.size)} 位会员。切换时间不会重新读取。`;
+        render();
+      } catch (e) { $("out").innerHTML = `<p class="msg err">读取失败：${esc(e.message)}</p>`; }
+      finally { $("reloadBtn").disabled = false; }
+    }
+    function render() {
+      if (!data) return;
+      const skip = new Set($("withInternal").checked ? [] : Object.values(data.members).filter(m => m.internal && m.internal.on === true).map(m => m.id));
+      const s = pointStats(data.ledger, data.reds, { ...bounds(), skip });
+      const top = Math.max(1, ...s.sources.map(x => x.pts));
+      const kpi = (l, n, t) => `<div class="kpi"><div class="l">${l}</div><div class="n">${n}</div><div class="s">${t}</div></div>`;
+      const who = u => { const m = data.members[u] || {}, a = data.accts[u] || []; return `<a href="member.html?uid=${encodeURIComponent(u)}">${esc(a[0] ? "@" + a[0] : m.name || "(没有名字)")}</a>`; };
+      const list = s.members.filter(m => m[sortBy] > 0).sort((a, b) => b[sortBy] - a[sortBy] || b.used - a.used).slice(0, 30);
+      const th = (k, t) => `<th class="r">${sortBy === k ? "▼ " : ""}<a href="#" data-sort="${k}">${t}</a></th>`;
+      $("out").innerHTML = `
+        <div class="kpis">
+          ${kpi("发出积分", num(s.total), "已扣掉取消 / 退货的订单")}
+          ${kpi("不用消费就拿到", pct(s.free, s.total), num(s.free) + " 分")}
+          ${kpi("换走积分", num(s.used), s.expired || s.deducted ? `另外过期 ${num(s.expired)}、店主扣 ${num(s.deducted)}` : "已扣掉退回的")}
+          ${kpi("净增加", (s.net > 0 ? "+" : "") + num(s.net), "发出 − 换走 − 过期 − 扣分")}
+        </div>
+        <div class="panel"><h3>积分从哪里来</h3>${s.sources.length ? `<div class="scroll"><table class="tbl">
+          <tr><th>来源</th><th class="hb"></th><th class="r">积分</th><th class="r">占比</th><th class="r">会员数</th></tr>
+          ${s.sources.map(x => `<tr><td>${x.label}</td><td class="hb"><i style="width:${Math.max(0, x.pts) / top * 100}%" title="${num(x.pts)} 分"></i></td><td class="r"><b>${num(x.pts)}</b></td><td class="r">${pct(x.pts, s.total)}</td><td class="r">${num(x.members)}</td></tr>`).join("")}</table></div>
+          <p class="meta" style="margin-top:8px">「绑定时补旧订单」= 给分的时候，那张单已经过了 14 天待确认（或已完成）。</p>` : `<p class="empty">这段时间没有发出积分</p>`}</div>
+        <div class="panel"><h3>换去哪里</h3>${s.rewards.length ? `<div class="scroll"><table class="tbl">
+          <tr><th>奖品</th><th class="r">兑换次数</th><th class="r">几位会员</th><th class="r">一人最多</th><th class="r">积分</th></tr>
+          ${s.rewards.slice(0, 20).map(w => `<tr><td>${w.coupon ? "🎫" : "🎁"} ${esc(w.name)}</td><td class="r"><b>${num(w.n)}</b></td><td class="r">${num(w.members)}</td><td class="r">${num(w.max)} 次</td><td class="r">${num(w.pts)}</td></tr>`).join("")}</table></div>
+          <p class="meta" style="margin-top:8px">不算测试、拒绝、取消和 0 积分赠送的；审核中的有算次数，但还没扣分，所以可能和「换走积分」不一样。</p>` : `<p class="empty">这段时间没有兑换</p>`}</div>
+        <div class="panel"><h3>会员排名（前 30 位）</h3><p class="meta" style="margin:-6px 0 8px">点标题换排序。「免费分」= 签到、赠送、生日等不用消费的积分。</p>${list.length ? `<div class="scroll"><table class="tbl">
+          <tr><th>会员</th>${th("coupons", "换固本")}${th("used", "换走积分")}${th("buy", "购物分")}${th("free", "免费分")}</tr>
+          ${list.map(m => `<tr><td>${who(m.uid)}</td><td class="r"><b>${num(m.coupons)}</b> 张${m.givenCoupons ? `<span class="muted"> +送 ${m.givenCoupons}</span>` : ""}</td><td class="r">${num(m.used)}</td><td class="r">${num(m.buy)}</td><td class="r">${num(m.free)}</td></tr>`).join("")}</table></div>` : `<p class="empty">这段时间没有资料</p>`}
+          ${list.length ? "" : `<div class="actions"><button class="btn btn-ghost" data-sort="free">看免费分排名</button></div>`}</div>`;
+    }
+    $("range").addEventListener("click", e => {
+      const b = e.target.closest("[data-r]"); if (!b) return;
+      range = b.dataset.r; $("range").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); render();
+    });
+    $("out").addEventListener("click", e => { const a = e.target.closest("[data-sort]"); if (a) { e.preventDefault(); sortBy = a.dataset.sort; render(); } });
+    $("withInternal").addEventListener("change", render);
+    $("reloadBtn").addEventListener("click", load);
+    requireAdmin(() => load());
+  </script>
+</body>
+</html>
