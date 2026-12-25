@@ -304,7 +304,25 @@ async function onMember(db, uid, before, after, ctx = {}) {
 // ---------- 余额（members.bal）：积分记录或兑换变动就重算这位会员 ----------
 //   bal = { sum：全部积分记录加总, reserved：审核中的兑换, pend：[{ at, d }] 还没到可用时间的, at }
 //   网页：可用 = sum − Σ(pend 里 at > 现在的 d)；可兑换 = 可用 − reserved（和前台 loadBalance 算法一样）
+//   好几笔变动会同时触发：先读会员、再读记录，写入时会员资料若已被别人改过就重算（不会用旧的结果盖掉新的）
+const BAL_TRIES = 8;
 async function refreshBal(db, ctx, uid) {
+  const ref = db.collection("members").doc(uid);
+  for (let i = 1; ; i++) {
+    const m = await ref.get();
+    if (!m.exists) return null;
+    const bal = await calcBal(db, ctx, uid);
+    const old = m.data().bal;
+    const key = x => x ? JSON.stringify([x.sum, x.reserved, (x.pend || []).map(p => [toMs(p.at), p.d])]) : "";
+    if (key(old) === key(bal)) return bal;
+    try { await ref.update({ bal }, { lastUpdateTime: m.updateTime }); return bal; }
+    catch (e) {
+      if (e.code !== 9 || i >= BAL_TRIES) throw e;   // 9 = FAILED_PRECONDITION：读完之后会员资料又变了
+      await new Promise(r => setTimeout(r, 40 * i + Math.random() * 60));
+    }
+  }
+}
+async function calcBal(db, ctx, uid) {
   const now = nowMs(ctx);
   const [l, r] = await Promise.all([
     db.collection("pointsLedger").where("uid", "==", uid).get(),
@@ -319,14 +337,7 @@ async function refreshBal(db, ctx, uid) {
   });
   pend.sort((a, b) => a.at.toMillis() - b.at.toMillis());
   const reserved = r.docs.map(d => d.data()).filter(x => x.status === "pending").reduce((s, x) => s + (Number(x.cost) || 0), 0);
-  const ref = db.collection("members").doc(uid);
-  const m = await ref.get();
-  if (!m.exists) return null;
-  const bal = { sum, reserved, pend: pend.slice(0, 200), at: ts(now) };
-  const old = m.data().bal;
-  const key = x => x ? JSON.stringify([x.sum, x.reserved, (x.pend || []).map(p => [toMs(p.at), p.d])]) : "";
-  if (key(old) !== key(bal)) await ref.update({ bal });
-  return bal;
+  return { sum, reserved, pend: pend.slice(0, 200), at: ts(now) };
 }
 async function onLedger(db, before, after, ctx = {}) {
   if (!(await engineOn(db, ctx))) return { off: true };
