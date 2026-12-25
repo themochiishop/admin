@@ -21,6 +21,18 @@
     .lang-box summary { cursor: pointer; font-size: .88rem; color: var(--text2); font-weight: 600; }
     .lang-box[open] summary { margin-bottom: 12px; }
     @media (max-width: 640px) { .perk-table .cond { display: none; } }
+    /* 手机：表格不超出画面；签到 7 天平均分一排 */
+    @media (max-width: 640px) {
+      /* 关注我们：平台一行、链接整行、积分和开放一行 */
+      .follow-table thead { display: none; }
+      .follow-table tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      .follow-table td { border: 0; padding: 4px 0; }
+      .follow-table td:nth-child(1), .follow-table td:nth-child(2) { width: 100%; }
+      .follow-table input[type=url] { width: 100%; min-width: 0; }
+      .ci-table { table-layout: fixed; }
+      .ci-table th, .ci-table td { padding: 8px 2px; text-align: center; }
+      .ci-table #ciRow input[type=number] { min-width: 0; padding-left: 2px; padding-right: 2px; text-align: center; }
+    }
   </style>
 </head>
 <body>
@@ -82,7 +94,7 @@
         <h3>📅 每日签到</h3>
         <p class="meta" style="margin:-6px 0 10px">会员在首页按「签到」领分，7 天一轮；中间断一天就从第 1 天重新开始，每天 00:00（马来西亚时间）换日。只有已绑定订单的会员（或内部会员）能签到。<br>
           <b>要先部署云函数 ciMember 再打开</b>，不然会员按了会显示失败。某一天填 0 = 那天只算签到、不给分。</p>
-        <table class="perk-table">
+        <table class="perk-table ci-table">
           <thead><tr><th>第 1 天</th><th>第 2 天</th><th>第 3 天</th><th>第 4 天</th><th>第 5 天</th><th>第 6 天</th><th>第 7 天 🎁</th></tr></thead>
           <tbody><tr id="ciRow"></tr></tbody>
         </table>
@@ -114,7 +126,7 @@
         <h3>📣 关注我们</h3>
         <p class="meta" style="margin:-6px 0 10px">会员在「会员等级」页先按「去关注」打开你的主页，回来按「我已关注，领取」就马上得分。每个平台每人只能领一次，只有已绑定订单的会员（或内部会员）能领。<br>
           系统没办法确认会员真的有关注，所以分数建议给少一点。<b>没填链接的平台不会显示。</b></p>
-        <table class="perk-table">
+        <table class="perk-table follow-table">
           <thead><tr><th>平台</th><th>主页链接（https://…）</th><th>积分</th><th>开放</th></tr></thead>
           <tbody id="followRows"></tbody>
         </table>

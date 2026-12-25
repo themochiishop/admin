@@ -42,11 +42,16 @@
 
     /* 电脑：整页刚好一个画面，不用上下滑；格子里的清单太长才在格子里滚动 */
     @media (min-width: 1180px) and (min-height: 600px) {
-      body.has-side #app { height: 100vh; }
-      .container { height: 100vh; margin: 0 auto; padding-top: 16px; padding-bottom: 16px; display: flex; flex-direction: column; }
-      .bento { flex: 1; min-height: 0; grid-template-rows: repeat(4, minmax(0, 1fr)); }
-      .tile { overflow: hidden; }
+      body.has-side #app { min-height: 100vh; }
+      .container { min-height: 100vh; margin: 0 auto; padding-top: 16px; padding-bottom: 16px; display: flex; flex-direction: column; }
+      /* 每一排最少放得下自己的内容；屏幕太矮时整页可以往下滑，字不会被切掉 */
+      .bento { flex: 1 0 auto; grid-template-rows: repeat(4, auto); }
+      .tile, .t-side, .t-side .tile { min-height: auto; }
+      .t-side .tile { flex: 1 0 auto; }
       .scroll { overflow-y: auto; min-height: 0; flex: 1; margin-right: -8px; padding-right: 8px; }
+      /* 长清单不把格子撑高，在格子里滚动 */
+      .t-recent .scroll { contain: size; min-height: 120px; }
+      .t-stock .scroll { contain: size; min-height: 56px; }
       /* 2026-12-02：待处理压紧一点，8 项 + 打包管理尽量一次放得下、不出现滚动条 */
       #app .t-todo { padding: 12px 14px; }
       #app .todo-top { margin-bottom: 6px; }
@@ -56,7 +61,22 @@
       #app .todo-row .n { font-size: .88rem; padding: 0 8px; }
       #app .todo-done { margin-top: 0; font-size: .78rem; }
       #app .todo-row.pack { padding: 4px 10px; }
-          }
+    }
+    /* 笔电（比较矮的屏幕）：再压紧一点，尽量还是一个画面 */
+    @media (min-width: 1180px) and (min-height: 600px) and (max-height: 800px) {
+      .container { padding-top: 10px; padding-bottom: 10px; }
+      .ov-head { margin-bottom: 8px; }
+      .bento { gap: 8px; }
+      #app .tile { padding: 8px 12px; }
+      #app .t-side { gap: 6px; }
+      #app .t-side .tile { padding: 6px 12px; }
+      #app .tile-h { margin-bottom: 2px; }
+      #app .big { font-size: 1.3rem; }
+      #app .t-side .big { font-size: 1.1rem; }
+      #app .sub { margin-top: 2px; line-height: 1.4; }
+      #app .tier-legend { margin-top: 6px; }
+      #app .kv { margin-top: 3px; gap: 1px; }
+    }
     @media (max-width: 1179px) {
       .bento {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -545,7 +565,7 @@
       // 📅 今天：新会员 / 新绑定（不算内部会员）；签到、Feed 另外读
       const t0 = todayStart();
       today.members = real.filter(m => (toDate(m.createdAt) || 0) >= t0).length;
-      today.bindings = bS.docs.filter(d => (toDate(d.data().createdAt) || 0) >= t0).length;
+      today.bindings = bS.docs.filter(d => !isInternal(d.data().uid) && (toDate(d.data().createdAt) || 0) >= t0).length;
       renderToday();
       loadCheckins();
       loadBiz(isInternal);
