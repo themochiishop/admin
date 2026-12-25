@@ -10,7 +10,12 @@ export const CI_STOCK_LEVELS = [20, 10];
 const levelOf = n => (n <= 10 ? 10 : n <= 20 ? 20 : null);
 
 // 回传 { show, level, stock, reward, rewardId } 或 null（没设定礼物 / 没设库存 / 签到没开）
-export async function ciStockState() {
+// 总览的提醒和侧边栏红点会同时问：正在读就共用同一次
+let reading = null;
+export function ciStockState() {
+  return reading || (reading = readState().finally(() => { reading = null; }));
+}
+async function readState() {
   try {
     const p = await getDoc(doc(db, "settings", "perks"));
     const c = (p.exists() ? p.data().checkin : null) || {};

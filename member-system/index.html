@@ -425,30 +425,57 @@
     }
 
     // ---------- 主要资料 ----------
+    // ⚡ 2026-12-25 加速：每一格各自等自己要的资料，读到就先显示（以前要等全部读完才一起出现）；
+    //   只读用得到的（上架中的奖品、没用过的券码、没有余额的会员的积分记录），同一份资料不读两次
     async function load() {
       $("errBox").classList.add("hidden");
-      const [mS, bS, rS, wS, rwS, cS, sS] = await Promise.all([
-        getDocs(collection(db, "members")),
-        getDocs(collection(db, "bindings")),
-        getDocs(collection(db, "redemptions")),
-        getDocs(collection(db, "prizeWins")),
-        getDocs(collection(db, "rewards")),
-        getDocs(collection(db, "coupons")),
-        getDocs(collection(db, "rewardSecrets")),
+      const errs = new Set();
+      const all = c => getDocs(collection(db, c));
+      const rows = p => p.then(s => s.docs.map(d => ({ ...d.data(), id: d.id })));
+      const winSnapP = all("prizeWins");
+      const memP = all("members").then(s => {
+        const members = {};
+        s.docs.forEach(d => members[d.id] = { ...d.data(), uid: d.id });
+        const isInternal = uid => !!(members[uid] && members[uid].internal && members[uid].internal.on);
+        return { members, isInternal, nameOf: uid => (members[uid] || {}).name || "会员",
+          real: Object.values(members).filter(m => !isInternal(m.uid)) };   // 统计不算内部会员
+      });
+      const bindP = rows(all("bindings")), redP = rows(all("redemptions")), winP = rows(winSnapP);
+      const shopP = Promise.all([
+        rows(getDocs(query(collection(db, "rewards"), where("active", "==", true)))),
+        rows(getDocs(query(collection(db, "coupons"), where("used", "==", false)))),
+        rows(all("rewardSecrets")),
       ]);
+      const part = (ps, fn, ids = []) => Promise.all(ps).then(r => fn(...r)).catch(e => {
+        console.warn("overview", e); errs.add(e.message || String(e));
+        ids.forEach(id => { $(id).textContent = "读取失败"; });
+      });
 
-      const members = {};
-      mS.docs.forEach(d => members[d.id] = { uid: d.id, ...d.data() });
-      const nameOf = uid => (members[uid] || {}).name || "会员";
-      const isInternal = uid => !!(members[uid] && members[uid].internal && members[uid].internal.on);
-      const redemptions = rS.docs.map(d => ({ id: d.id, ...d.data() }));
-      const wins = wS.docs.map(d => ({ id: d.id, ...d.data() }));
+      const jobs = [
+        part([memP, bindP], showMembers, ["memSub"]),
+        part([memP, redP], showPoints, ["ptsSub"]),
+        part([memP], showTiers, ["tierNote"]),
+        part([redP], showMonth, ["monthSub"]),
+        part([shopP, redP], showStock, ["stockList"]),
+        part([memP, bindP, redP, winP], showRecent, ["recentList"])
+          .then(() => { if (!recent) { recent = []; renderRecent(); } }),   // 读取失败：Feed、管理员记录照样显示
+        loadRecentExtra(memP), loadCheckins(), loadBiz(memP),
+      ];
 
-      // 待处理：改成实时（startLiveTodo），这里不再算
+      // 得奖者已绑定、还没发奖（要读抽奖网站，比较慢，不等它）
+      todo.ready.n = null; renderTodo();
+      readyWinners(winSnapP).then(list => { todo.ready.n = list.length; renderTodo(); })
+        .catch(e => { console.warn("readyWinners", e); todo.ready.n = 0; renderTodo(); });
 
-      // 会员（统计不算内部会员）
-      const real = Object.values(members).filter(m => !isInternal(m.uid));
-      const boundUids = new Set(bS.docs.map(d => d.data().uid));
+      await Promise.all(jobs);
+      if (errs.size) throw new Error([...errs].join("；"));
+      const t = new Date();
+      $("updated").textContent = `更新 ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+    }
+
+    // 会员 + 📅 今天的新会员 / 新绑定（不算内部会员）
+    function showMembers({ members, real, isInternal }, bindings) {
+      const boundUids = new Set(bindings.map(b => b.uid));
       const bound = real.filter(m => boundUids.has(m.uid)).length;
       const thisMonth = monthStart(0), lastMonth = monthStart(-1);
       const newThis = real.filter(m => (toDate(m.createdAt) || 0) >= thisMonth).length;
@@ -457,11 +484,22 @@
       $("memTotal").innerHTML = `${num(real.length)}<small>人</small>`;
       $("memSub").innerHTML = `本月新增 <b>+${newThis}</b>${newLast ? `（上月 ${newLast}）` : ""}<br>
         已绑定 <b>${real.length ? Math.round(bound / real.length * 100) : 0}%</b>（${bound} 人）${nInternal ? ` · 内部 ${nInternal}` : ""}`;
+      const t0 = todayStart();
+      today.members = real.filter(m => (toDate(m.createdAt) || 0) >= t0).length;
+      today.bindings = bindings.filter(b => !isInternal(b.uid) && (toDate(b.createdAt) || 0) >= t0).length;
+      renderToday();
+    }
 
-      // 积分：💰 积分引擎存好的余额（members.bal）；有会员还没有才读全部积分记录
+    // 积分：💰 积分引擎存好的余额（members.bal）；还没有余额的会员（例如刚注册）才读他们的积分记录
+    async function showPoints({ real }, redemptions) {
       const ledgers = {}, redByUid = {};
-      if (real.some(m => !balOf(m))) {
-        (await getDocs(collection(db, "pointsLedger"))).docs.forEach(d => { const x = d.data(); (ledgers[x.uid] = ledgers[x.uid] || []).push(x); });
+      const no = real.filter(m => !balOf(m)).map(m => m.uid);
+      const add = s => s.docs.forEach(d => { const x = d.data(); (ledgers[x.uid] = ledgers[x.uid] || []).push(x); });
+      if (no.length > 300) add(await getDocs(collection(db, "pointsLedger")));   // 积分引擎关着：全部读
+      else {
+        const parts = [];
+        for (let i = 0; i < no.length; i += 30) parts.push(getDocs(query(collection(db, "pointsLedger"), where("uid", "in", no.slice(i, i + 30)))));
+        (await Promise.all(parts)).forEach(add);
       }
       redemptions.forEach(r => (redByUid[r.uid] = redByUid[r.uid] || []).push(r));
       let spendable = 0, pending = 0, negative = 0;
@@ -472,8 +510,10 @@
       });
       $("ptsTotal").innerHTML = `${num(spendable)}<small>分</small>`;
       $("ptsSub").innerHTML = `待确认 <b>${num(pending)}</b> 分（14 天后入账）${negative ? `<br><span class="down">${negative} 位会员积分是负数</span>` : ""}`;
+    }
 
-      // 等级分布
+    // 等级分布
+    function showTiers({ real }) {
       const tierCount = {};
       real.forEach(m => { const t = TIERS.some(x => x.key === m.tier) ? m.tier : "mochii"; tierCount[t] = (tierCount[t] || 0) + 1; });
       const tTotal = real.length || 1;
@@ -483,8 +523,11 @@
         <div><b>${tierCount[t.key] || 0}</b><i style="background:${t.color}"></i>${esc(TIER_LABELS[t.key])}
           <span class="muted">${Math.round((tierCount[t.key] || 0) / tTotal * 100)}%</span></div>`).join("");
       $("tierNote").textContent = "不含内部会员";
+    }
 
-      // 本月兑换（不算测试兑换）
+    // 本月兑换（不算测试兑换）
+    function showMonth(redemptions) {
+      const thisMonth = monthStart(0), lastMonth = monthStart(-1);
       const decided = redemptions.filter(r => !r.test && DONE_STATUSES.includes(r.status));
       const inRange = (r, a, b) => { const d = toDate(r.decidedAt) || toDate(r.createdAt); return d && d >= a && (!b || d < b); };
       const mThis = decided.filter(r => inRange(r, thisMonth));
@@ -498,18 +541,18 @@
       $("monthSub").innerHTML = `用掉 <b>${num(ptsThis)}</b> 分 · 上月 ${mLast.length} 笔
         ${mLast.length || mThis.length ? `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "↑" : "↓"}${Math.abs(diff)}</span>` : ""}
         ${topName ? `<br>最热门：<b>${esc(topName[0])}</b>` : ""}`;
+    }
 
-      // 券码与库存：上架中的奖品
+    // 券码与库存：上架中的奖品
+    function showStock([rewards, coupons, secretRows], redemptions) {
       const secrets = {};
-      sS.docs.forEach(d => secrets[d.id] = d.data());
+      secretRows.forEach(s => secrets[s.id] = s);
       const pool = {};
-      cS.docs.forEach(d => { const c = d.data(); if (!c.used) pool[c.rewardId] = (pool[c.rewardId] || 0) + 1; });
+      coupons.forEach(c => { pool[c.rewardId] = (pool[c.rewardId] || 0) + 1; });
       const warn = [];
       const used = {};
       redemptions.forEach(x => { if (x.kind === "coupon" && !x.test && ["approved", "completed"].includes(x.status)) used[x.rewardId] = (used[x.rewardId] || 0) + 1; });
-      rwS.docs.forEach(d => {
-        const r = { id: d.id, ...d.data() };
-        if (!r.active) return;
+      rewards.forEach(r => {
         // 🔒 平台优惠券：7 天内到期 / 已过期 / 平台数量快用完
         const v = (secrets[r.id] || {}).voucher;
         if (r.type === "coupon" && v) {
@@ -531,14 +574,16 @@
         }
       });
       warn.sort((a, b) => a.left - b.left);
-      const activeN = rwS.docs.filter(d => d.data().active).length;
+      const activeN = rewards.length;
       $("stockBig").innerHTML = warn.length
         ? `<span class="big" style="color:#dc2626">${warn.length}</span><span class="sub">个快用完</span>`
         : `<span class="big" style="color:#16a34a">✓</span><span class="sub">${activeN} 个上架奖品，都够用</span>`;
       $("stockList").innerHTML = warn.map(w => `
           <li><span class="nm">${esc(w.name)}</span><span class="tag ${w.bad ? "tag-bad" : "tag-warn"}">${w.text ? esc(w.text) : `剩 ${w.left} ${w.unit}`}</span></li>`).join("");
+    }
 
-      // 最近动态：会员、Feed、管理员三类（Feed 和管理员记录另外读取，慢一点出现）
+    // 最近动态：会员、Feed、管理员三类（Feed 和管理员记录另外读取）
+    function showRecent({ members, nameOf }, bindings, redemptions, wins) {
       const ev = [];
       const add = (cat, d, ic, html) => { if (d) ev.push({ cat, d, ic, html }); };
       const mLink = (uid, name) => `<a href="member.html?uid=${encodeURIComponent(uid)}"><b>${esc(name)}</b></a>`;
@@ -553,36 +598,19 @@
         if (!w.addressUpdatedBy) add("member", toDate(w.addressUpdatedAt), "📦", `${mLink(w.uid, nameOf(w.uid))} <a href="prizes.html">修改了 ${esc(w.prizeName || "中奖奖品")} 的收货地址</a>`);
         if (!w.adminCompleted) add("member", toDate(w.completedAt), "✅", `${mLink(w.uid, nameOf(w.uid))} <a href="prizes.html#completed">确认收到 ${esc(w.prizeName || "中奖奖品")}</a>`);
       });
-      bS.docs.forEach(d => {
-        const b = d.data();
+      bindings.forEach(b => {
         if (b.verifyOrder === "admin") return;   // 管理员代绑的算在「管理员」
         add("member", toDate(b.createdAt), "🔗", `${mLink(b.uid, nameOf(b.uid))} 绑定了 ${b.platform === "shopee" ? "Shopee" : "TikTok"} 账号 ${esc(b.username || "")}`);
       });
       recent = ev;
       renderRecent();
-      loadRecentExtra(nameOf);
-
-      // 📅 今天：新会员 / 新绑定（不算内部会员）；签到、Feed 另外读
-      const t0 = todayStart();
-      today.members = real.filter(m => (toDate(m.createdAt) || 0) >= t0).length;
-      today.bindings = bS.docs.filter(d => !isInternal(d.data().uid) && (toDate(d.data().createdAt) || 0) >= t0).length;
-      renderToday();
-      loadCheckins();
-      loadBiz(isInternal);
-
-      const t = new Date();
-      $("updated").textContent = `更新 ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
-
-      // 得奖者已绑定、还没发奖（要读抽奖网站，比较慢，放最后）
-      todo.ready.n = null; renderTodo();
-      readyWinners().then(list => { todo.ready.n = list.length; renderTodo(); })
-        .catch(e => { console.warn("readyWinners", e); todo.ready.n = 0; renderTodo(); });
     }
 
     // ---------- 🕒 最近动态 ----------
-    let recent = [], extra = [], recentFilter = "all", logNote = "";
+    let recent = null, extra = [], recentFilter = "all", logNote = "";
     const ICON_ADMIN = { redeem: "🎁", prize: "🏆", member: "👤", points: "➕", feed: "📰", content: "📝", settings: "⚙️", pack: "📦" };
     function renderRecent() {
+      if (!recent) return;   // 会员动态还没读到：先不画，免得名单跳来跳去
       const list = [...recent, ...extra].filter(e => recentFilter === "all" || e.cat === recentFilter).sort((a, b) => b.d - a.d).slice(0, 40);
       let html = list.map(e => `<li><span class="ic">${e.ic}</span><span class="nm">${e.html}</span><span class="rt">${ago(e.d)}</span></li>`).join("");
       if (logNote && (recentFilter === "admin" || recentFilter === "all")) html += `<li class="none">${logNote}</li>`;
@@ -602,11 +630,22 @@
     });
 
     // Feed（最近 15 篇帖子 + 每篇最新 5 条回复）和管理员操作记录
-    async function loadRecentExtra(nameOf) {
+    async function loadRecentExtra(memP) {
       const out = [];
+      const none = { docs: [] };
+      // 四样同时读；会员名字等会员资料读到才填
+      const nameP = memP.then(m => m.nameOf).catch(() => () => "会员");
+      const postsP = getDocs(query(collection(db, "feedPosts"), orderBy("createdAt", "desc"), limit(15)));
+      const repP = getDocs(query(collection(db, "feedReports"), where("status", "==", "open"))).catch(() => none);   // 还没加 feedReports 规则
+      const logP = getDocs(query(collection(db, "adminLog"), orderBy("at", "desc"), limit(40)));
+      logP.catch(() => {});   // 下面才处理
+      const comP = postsP.then(ps => Promise.all(ps.docs.map(d =>
+        getDocs(query(collection(db, "feedPosts", d.id, "comments"), orderBy("createdAt", "desc"), limit(5))).catch(() => null))));
+      comP.catch(() => {});
+      const nameOf = await nameP;
       const short = s => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 30 ? s.slice(0, 30) + "…" : s; };
       try {
-        const ps = await getDocs(query(collection(db, "feedPosts"), orderBy("createdAt", "desc"), limit(15)));
+        const ps = await postsP;
         const posts = ps.docs.map(d => ({ id: d.id, ...d.data() }));
         posts.forEach(p => {
           const who = esc(p.authorName || nameOf(p.authorUid));
@@ -614,25 +653,21 @@
           out.push({ cat: "feed", kind: "post", d: toDate(p.createdAt), ic: "📰",
             html: `<a href="feed.html#post=${encodeURIComponent(p.id)}"><b>${who}</b> 发了帖子${st}</a>` });
         });
-        const cs = await Promise.all(posts.map(p =>
-          getDocs(query(collection(db, "feedPosts", p.id, "comments"), orderBy("createdAt", "desc"), limit(5))).catch(() => null)));
+        const cs = await comP;
         cs.forEach((snap, i) => snap && snap.docs.forEach(d => {
           const c = d.data(), p = posts[i];
           out.push({ cat: "feed", kind: "comment", d: toDate(c.createdAt), ic: "💬",
             html: `<a href="feed.html#post=${encodeURIComponent(p.id)}&c=${encodeURIComponent(d.id)}"><b>${esc(c.authorName || nameOf(c.authorUid))}</b> 回复了 ${esc(p.authorName || "")} 的帖子 <span class="q">「${esc(short(c.text))}」</span></a>` });
         }));
       } catch (e) { console.warn("recent feed", e); }
-      try {
-        const rs = await getDocs(query(collection(db, "feedReports"), where("status", "==", "open")));
-        rs.docs.forEach(d => {
-          const r = d.data();
-          out.push({ cat: "feed", d: toDate(r.createdAt), ic: "🚩",
-            html: `<a href="feed.html#reports"><b>${esc(nameOf(r.reporterUid))}</b> 检举了一${r.kind === "post" ? "篇帖子" : "条留言"} <span class="q">「${esc(short(r.text))}」</span></a>` });
-        });
-      } catch (e) { /* 还没加 feedReports 规则 */ }
+      (await repP).docs.forEach(d => {
+        const r = d.data();
+        out.push({ cat: "feed", d: toDate(r.createdAt), ic: "🚩",
+          html: `<a href="feed.html#reports"><b>${esc(nameOf(r.reporterUid))}</b> 检举了一${r.kind === "post" ? "篇帖子" : "条留言"} <span class="q">「${esc(short(r.text))}」</span></a>` });
+      });
       logNote = "";
       try {
-        const ls = await getDocs(query(collection(db, "adminLog"), orderBy("at", "desc"), limit(40)));
+        const ls = await logP;
         ls.docs.forEach(d => {
           const l = d.data();
           const who = esc(l.byName || String(l.by || "").split("@")[0] || "管理员");
@@ -678,16 +713,19 @@
     }
 
     // ---------- 💰 本月生意（orders = Google 表格同步过来的全部订单；不算已取消 / 已退货）----------
-    async function loadBiz(isInternal) {
+    async function loadBiz(memP) {
       const owner = !!(window.msAccess && window.msAccess.owner);   // 金额只给店主看
       $("bizNote").textContent = owner ? "" : "金额只有店主看得到";
       try {
         const lm = monthStart(-1), tm = monthStart(0), cut = lastMonthSoFar();
-        const all = (await getDocs(query(collection(db, "orders"), where("orderTime", ">=", lm)))).docs
-          .map(d => d.data()).filter(o => o.status !== "refunded");
-        const at = o => toDate(o.orderTime);
-        const cur = all.filter(o => at(o) >= tm);
-        const prev = all.filter(o => { const d = at(o); return d && d < cut; });
+        // 只读本月和「上月同期」，上月剩下那几天用不到就不读
+        const get = (...w) => getDocs(query(collection(db, "orders"), ...w))
+          .then(s => s.docs.map(d => d.data()).filter(o => o.status !== "refunded"));
+        const [cur, prev, { isInternal }] = await Promise.all([
+          get(where("orderTime", ">=", tm)),
+          get(where("orderTime", ">=", lm), where("orderTime", "<", cut)),
+          memP,
+        ]);
         const sum = l => l.reduce((t, o) => t + (typeof o.amount === "number" ? o.amount : 0), 0);
         const rm = n => "RM " + Math.round(n).toLocaleString("en-US");
         const mem = cur.filter(o => o.uid && !isInternal(o.uid));
