@@ -67,6 +67,8 @@
     .history-count { font-size: 12px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
     .history-side { text-align: right; white-space: nowrap; }
     .history-qty { font-size: 14px; font-weight: 700; color: #059669; }
+    .btn-history-del { font-size: 14px; line-height: 1; color: #94a3b8; background: none; border: none; border-radius: 4px; padding: 6px; cursor: pointer; }
+    .btn-history-del:hover { color: #ef4444; background: #fef2f2; }
     .history-time { font-size: 12px; margin-top: 3px; color: var(--text-muted); }
     .btn-history-clear { font-size: 10.5px; color: #ef4444; background: none; border: 1px solid #fca5a5; border-radius: 4px; padding: 2px 7px; cursor: pointer; }
     .btn-history-clear:hover { background: #fef2f2; }
@@ -377,6 +379,8 @@
 
     .channel-list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 6px; cursor: pointer; transition: all 0.2s; }
     .channel-list-item:hover { background: #eff6ff; border-color: var(--primary); }
+    .channel-list-item.active { background: #eff6ff; border-color: var(--primary); }
+    .channel-list-item.active span::before { content: "✓ "; color: var(--primary); }
     .btn-item-del { color: #ef4444; font-size: 11px; border: none; background: none; cursor: pointer; }
 
     .setting-option { display: flex; align-items: center; padding: 10px; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
@@ -449,14 +453,14 @@
 
       <div class="form-group">
         <label>USER NAME (买家名)</label>
-        <input type="text" id="buyerInput" class="form-control" value="ssvo10dp9e" oninput="renderAWB()">
+        <input type="text" id="buyerInput" class="form-control" value="" placeholder="平台用户名" oninput="renderAWB()">
       </div>
 
       <!-- ORDER NO (原 ORDER ID) 区域 -->
       <div class="form-group">
         <label>ORDER NO (订单号)</label>
         <div class="input-gear-group">
-          <input type="text" id="orderInput" class="form-control" value="261014HN714REB" oninput="renderAWB()">
+          <input type="text" id="orderInput" class="form-control" value="" placeholder="订单编号" oninput="renderAWB()">
           <button class="btn-gear" id="toggleTrackingBtn" onclick="toggleTrackingField()" title="展开/隐藏 TRACKING NO 填写框" style="font-weight: bold; width: 27px;">+</button>
         </div>
       </div>
@@ -549,8 +553,8 @@
           <div class="awb-divider-thick"></div>
 
           <table class="awb-info-table">
-            <tr><td class="lbl">USER NAME</td><td class="colon">:</td><td class="val" id="awbBuyer">ssvo10dp9e</td></tr>
-            <tr><td class="lbl">ORDER NO</td><td class="colon">:</td><td class="val" id="awbOrder">261014HN714REB</td></tr>
+            <tr><td class="lbl">USER NAME</td><td class="colon">:</td><td class="val" id="awbBuyer"></td></tr>
+            <tr><td class="lbl">ORDER NO</td><td class="colon">:</td><td class="val" id="awbOrder"></td></tr>
             <tr id="awbTrackingRow" style="display: none;"><td class="lbl">TRACKING NO</td><td class="colon">:</td><td class="val" id="awbTracking"></td></tr>
             <tr><td class="lbl">LOGISTICS</td><td class="colon">:</td><td class="val" id="awbChannel">COD</td></tr>
             <tr><td class="lbl">STORE</td><td class="colon">:</td><td class="val" id="awbStore">The MoChii Shop@Shopee</td></tr>
@@ -748,6 +752,13 @@
     }
 
     function triggerPrint() {
+      const missing = [];
+      if (!document.getElementById('orderInput').value.trim()) missing.push('订单号');
+      if (![...document.querySelectorAll('.prod-title')].some(el => el.value.trim())) missing.push('商品');
+      if (missing.length) {
+        alert(`⚠️ 还没有填${missing.join('和')}，不能打印。`);
+        return;
+      }
       const isChecked = document.getElementById('checkMsgBox').checked;
       if (!isChecked) {
         alert("⚠️ 请先打开订单核对 Shopee 详细页面是否有买家留言（BUYER MESSAGE），并勾选【核对】后再进行打印！");
@@ -833,6 +844,7 @@
             <div class="history-qty">${escHtml(r.totalQty)} 件</div>
             <div class="history-time">${formatHistoryTime(r.time)}</div>
           </div>
+          <button class="btn-history-del" title="删除这条记录" onclick="event.stopPropagation(); deletePrintRecord(${i});">✕</button>
         </div>`).join('');
     }
 
@@ -855,6 +867,15 @@
       (r.products || []).forEach(p => addProductRow(escHtml(p.title), escHtml(p.variation), escHtml(p.qty), p.dashed));
       document.getElementById('checkMsgBox').checked = false;   /* 补印前仍要重新核对留言 */
       renderAWB();
+    }
+
+    function deletePrintRecord(index) {
+      const list = loadPrintHistory();
+      const r = list[index];
+      if (!r || !confirm(`删除订单 ${r.order} 的打印记录？`)) return;
+      list.splice(index, 1);
+      storePrintHistory(list);
+      renderPrintHistory();
     }
 
     function clearPrintHistory() {
@@ -946,7 +967,7 @@
 
       channels.forEach((item, index) => {
         const div = document.createElement('div');
-        div.className = 'channel-list-item';
+        div.className = 'channel-list-item' + (item === document.getElementById('channelInput').value.trim() ? ' active' : '');
         div.onclick = () => selectChannel(item);   /* 整行都能点 */
         div.innerHTML = `
           <span style="font-size:12px; font-weight:600;">${escHtml(item)}</span>
@@ -996,7 +1017,8 @@
     }
 
     function updateBarcode(orderId) {
-      if(!orderId) orderId = "261014HN714REB";
+      const hasOrder = !!(orderId || '').trim();
+      if(!hasOrder) orderId = "00000000000000";
       try {
         JsBarcode("#barcode", orderId, { 
           format: "CODE128", 
@@ -1012,6 +1034,8 @@
           font: "monospace"      
         });
       } catch(e) { console.log(e); }
+      /* 没有单号时只占位、不显示，避免印出假条码（JsBarcode 会重设 style，所以放在后面） */
+      document.getElementById('barcode').style.visibility = hasOrder ? 'visible' : 'hidden';
     }
 
     function addProductRow(titleVal = '', varVal = '', qtyVal = 'x1', isDashed = false) {
@@ -1603,11 +1627,32 @@
       if (warn.length) setTimeout(() => alert('⚠️ 已填入，但请检查：\n' + warn.join('\n')), 50);
     }
 
+    /* 按 Esc 或点弹窗外面 = 关闭 */
+    const MODAL_CLOSERS = {
+      catalogModal: () => closeCatalogModal(),
+      channelModal: () => closeChannelModal(),
+      catManagerModal: () => closeCatManager(),
+      pasteModal: () => closePasteModal(),
+      settingsModal: () => closeSettingsModal()
+    };
+    Object.keys(MODAL_CLOSERS).forEach(id => {
+      const overlay = document.getElementById(id);
+      let downOutside = false;   /* 在弹窗里拖选文字、放手在外面时不关闭 */
+      overlay.addEventListener('mousedown', e => { downOutside = e.target === overlay; });
+      overlay.addEventListener('click', e => { if (downOutside && e.target === overlay) MODAL_CLOSERS[id](); });
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      const id = Object.keys(MODAL_CLOSERS).find(k => document.getElementById(k).style.display === 'flex');
+      if (!id) return;
+      if (document.activeElement) document.activeElement.blur();   /* 先记下正在输入的修改，才会提醒未保存 */
+      MODAL_CLOSERS[id]();
+    });
+
     window.onload = function() {
       fetchLiveCatalog();
       renderPrintHistory();
-      addProductRow('[Live Play] Handmade Gelang Tangan', 'Premium-10', 'x1', false);
-      addProductRow('[NOT FOR SALE] Free Gift Zone', 'Premium Pro-Max', 'x1', false);
+      addProductRow();   /* 打开时是空白的，不带示例订单 */
       renderAWB();
     };
   </script>
