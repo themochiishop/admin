@@ -57,15 +57,17 @@
     .left-panel { width: 100%; }
 
     /* 🕘 最近打印记录（只存本机浏览器） */
-    .history-panel { width: 100%; max-height: 300px; }
+    .history-panel { width: 100%; max-height: 420px; }
     .history-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding: 10px 0; }
     .history-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 5px; cursor: pointer; transition: all 0.2s; }
     .history-item:hover { background: #eff6ff; border-color: var(--primary); }
     .history-main { flex: 1; min-width: 0; }
-    .history-order { font-family: monospace; font-size: 12px; font-weight: 700; color: var(--text-main); }
-    .history-sub { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .history-count { font-size: 10px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
-    .history-qty { font-size: 11px; font-weight: 700; color: #059669; white-space: nowrap; }
+    .history-order { font-family: monospace; font-size: 16px; font-weight: 700; color: var(--text-main); }
+    .history-sub { font-size: 14px; font-weight: 600; margin-top: 2px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-count { font-size: 12px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+    .history-side { text-align: right; white-space: nowrap; }
+    .history-qty { font-size: 14px; font-weight: 700; color: #059669; }
+    .history-time { font-size: 12px; margin-top: 3px; color: var(--text-muted); }
     .btn-history-clear { font-size: 10.5px; color: #ef4444; background: none; border: 1px solid #fca5a5; border-radius: 4px; padding: 2px 7px; cursor: pointer; }
     .btn-history-clear:hover { background: #fef2f2; }
     
@@ -394,6 +396,17 @@
     }
     .goog-te-gadget-icon { display: none !important; }
 
+    /* 分屏 / 窄屏：商品清单和面单预览上下排，不用左右拉 */
+    @media screen and (max-width: 1115px) {
+      .app-container { display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto 1fr; }
+      .left-col { grid-column: 1; grid-row: 1 / span 2; }
+      .middle-panel, .preview-panel { grid-column: 2; min-width: 0; width: auto !important; }
+    }
+    @media screen and (max-width: 780px) {
+      .app-container { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+      .left-col, .middle-panel, .preview-panel { grid-column: 1; grid-row: auto; width: auto !important; min-width: 0; }
+    }
+
     @media print {
       html, body { width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important; background: white !important; top: 0px !important; }
       .left-col, .left-panel, .history-panel, .middle-panel, .modal-overlay, .goog-te-banner-frame { display: none !important; }
@@ -460,7 +473,7 @@
       <div class="form-group">
         <label>LOGISTICS</label>
         <div class="input-gear-group">
-          <input type="text" id="channelInput" class="form-control" value="COD" oninput="renderAWB()">
+          <input type="text" id="channelInput" class="form-control" value="COD" placeholder="请选择物流" oninput="renderAWB()">
           <button class="btn-gear" onclick="openChannelModal()" title="选择或管理自定义物流渠道">⚙️</button>
         </div>
       </div>
@@ -814,9 +827,12 @@
         <div class="history-item" onclick="restorePrintRecord(${i})" title="点击重新填入这单（可补印）">
           <div class="history-main">
             <div class="history-order">${escHtml(r.order)}${r.count > 1 ? `<span class="history-count">×${r.count}</span>` : ''}</div>
-            <div class="history-sub">${escHtml(r.buyer)} · ${formatHistoryTime(r.time)}</div>
+            <div class="history-sub">${escHtml(r.buyer)}</div>
           </div>
-          <div class="history-qty">${escHtml(r.totalQty)} 件</div>
+          <div class="history-side">
+            <div class="history-qty">${escHtml(r.totalQty)} 件</div>
+            <div class="history-time">${formatHistoryTime(r.time)}</div>
+          </div>
         </div>`).join('');
     }
 
@@ -826,7 +842,7 @@
       if (!confirm(`重新填入订单 ${r.order} 的资料？\n（目前表格内容会被覆盖）`)) return;
       document.getElementById('buyerInput').value = r.buyer || '';
       document.getElementById('orderInput').value = r.order || '';
-      document.getElementById('channelInput').value = r.channel || 'COD';
+      document.getElementById('channelInput').value = r.channel == null ? 'COD' : r.channel;
       document.getElementById('storeInput').value = r.store || '';
       document.getElementById('msgInput').value = r.msg || '';
       document.getElementById('noteInput').value = r.note || '';
@@ -931,8 +947,9 @@
       channels.forEach((item, index) => {
         const div = document.createElement('div');
         div.className = 'channel-list-item';
+        div.onclick = () => selectChannel(item);   /* 整行都能点 */
         div.innerHTML = `
-          <span style="font-size:12px; font-weight:600;" onclick="selectChannel(getStoredChannels()[${index}])">${escHtml(item)}</span>
+          <span style="font-size:12px; font-weight:600;">${escHtml(item)}</span>
           <button class="btn-item-del" onclick="event.stopPropagation(); deleteCustomChannel(${index});">删除</button>
         `;
         listContainer.appendChild(div);
@@ -1155,7 +1172,7 @@
         awbTrackingRow.style.display = 'none';
       }
 
-      document.getElementById('awbChannel').innerText = document.getElementById('channelInput').value || 'COD';
+      document.getElementById('awbChannel').innerText = document.getElementById('channelInput').value;
       document.getElementById('awbStore').innerText = document.getElementById('storeInput').value || 'The MoChii Shop@Shopee';
       
       document.getElementById('awbMsg').innerText = document.getElementById('msgInput').value;
@@ -1189,9 +1206,9 @@
             <div class="awb-product-left">
               <div class="awb-product-title">
                 <span>📦</span>
-                <span>Product: ${titleVal}</span>
+                <span>Product: ${escHtml(titleVal)}</span>
               </div>
-              <div class="awb-product-sub">Variation: ${varVal || ''}</div>
+              <div class="awb-product-sub">Variation: ${escHtml(varVal)}</div>
             </div>
             <div class="awb-product-qty">${qtyVal.startsWith('x') ? qtyVal : 'x' + qtyVal}</div>
           `;
@@ -1504,51 +1521,86 @@
       CLOUD.api.saveChannels(channels).catch(e => alert('❌ 物流选项没有同步到 Firebase：' + e.message));
     }
 
+    /* 按 Shopee 的排列抓商品：商品名 → 规格: xxx（可能没有）→ x数量 */
+    function parsePastedProducts(rawText) {
+      const TAG = /^(预购|礼品|赠品|现货)\s*/;
+      const NOISE = /^(RM\s*[\d.,]+|[\d.,]+|現付|现付|尚未付款|待出货|运送中|已完成|货到付款.*|查看详情|Doorstep Delivery|SKU\s*[:：].*)$/i;
+      const products = [];
+      let title = '';     /* 最近一行可能是商品名的文字 */
+      let last = null;    /* 已有规格、还在等数量的商品 */
+
+      rawText.split(/[\r\n\t]+/).forEach(raw => {
+        const line = raw.trim().replace(TAG, '').trim();
+        if (!line) return;
+        if (/订单编号|Order\s*SN/i.test(line)) { title = ''; last = null; return; }
+
+        const variation = line.match(/^(?:规格|Variation)\s*[:：]\s*(.*)$/i);
+        const qty = line.match(/^[x×]\s*(\d+)$/i);
+        if (variation) {
+          last = null;
+          if (!title) return;
+          last = { title: title, variation: variation[1].trim(), qty: '' };
+          products.push(last);
+          title = '';
+        } else if (qty) {
+          if (title) products.push({ title: title, variation: '', qty: 'x' + qty[1] });
+          else if (last) last.qty = 'x' + qty[1];
+          title = '';
+          last = null;
+        } else if (!NOISE.test(line)) {
+          title = line;
+        }
+      });
+
+      /* 规格和数量在同一行，例如「规格: Premium,10 x2」 */
+      products.forEach(p => {
+        const m = !p.qty && p.variation.match(/^(.*\S)\s+[x×](\d+)$/i);
+        if (m) { p.variation = m[1]; p.qty = 'x' + m[2]; }
+      });
+      return products;
+    }
+
     function processPastedText() {
       const rawText = document.getElementById('pasteTextarea').value;
       if (!rawText || rawText.trim() === '') return;
 
-      const orderMatch = rawText.match(/订单编号\s*([A-Z0-9]+)/i) || rawText.match(/Order\s*SN\s*([A-Z0-9]+)/i);
-      if (orderMatch) document.getElementById('orderInput').value = orderMatch[1].trim();
-
-      const buyerMatch = rawText.match(/([a-zA-Z0-9_\.]+)\s*订单编号/) || rawText.match(/([a-zA-Z0-9_\.]+)\s*Order\s*SN/);
-      if (buyerMatch) document.getElementById('buyerInput').value = buyerMatch[1].trim();
-
-      const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-      let productsFound = [];
-      let currentTitle = '';
-      let currentVar = '';
-      let currentQty = 'x1';
-
-      lines.forEach(line => {
-        if (line.includes('Handmade') || line.includes('Gelang') || line.includes('[Live') || line.includes('NOT FOR SALE') || line.includes('Free Gift')) {
-          if (currentTitle) {
-            productsFound.push({ title: currentTitle, variation: currentVar, qty: currentQty });
-            currentVar = ''; currentQty = 'x1';
-          }
-          currentTitle = line.replace(/预购|礼品|现货/g, '').trim();
-        } else if (line.startsWith('规格:') || line.startsWith('规格：') || line.startsWith('Variation:')) {
-          currentVar = line.replace(/规格[:：]|Variation:/g, '').trim();
-        } else if (line.match(/^x\d+\$/)) {
-          currentQty = line;
-        }
-      });
-
-      if (currentTitle) {
-        productsFound.push({ title: currentTitle, variation: currentVar, qty: currentQty });
+      const orders = [...new Set([...rawText.matchAll(/(?:订单编号|Order\s*SN)\s*[:：]?\s*([A-Z0-9]{8,})/gi)].map(m => m[1]))];
+      if (orders.length > 1) {
+        alert(`⚠️ 一次只能贴一张订单，这里有 ${orders.length} 张：\n${orders.join('\n')}\n\n没有填入，请重新复制。`);
+        return;
+      }
+      if (orders.length === 0) {
+        alert('⚠️ 找不到订单编号，没有填入。\n请从买家名字开始拉，连订单编号和商品一起复制。');
+        return;
       }
 
-      if (productsFound.length > 0) {
-        document.getElementById('productContainer').innerHTML = '';
-        productsFound.forEach((p) => {
-          addProductRow(p.title, p.variation, p.qty, false);
-        });
-      }
+      const buyerMatch = rawText.match(/([a-zA-Z0-9_.\-]+)\s*(?:订单编号|Order\s*SN)/i);
+      const isCOD = /货到付款|Cash on Delivery/i.test(rawText);
+      const products = parsePastedProducts(rawText);
 
+      /* 全部换成这一单的资料，不留上一单的 */
+      document.getElementById('orderInput').value = orders[0];
+      document.getElementById('buyerInput').value = buyerMatch ? buyerMatch[1] : '';
+      document.getElementById('channelInput').value = isCOD ? 'COD' : '';
+      document.getElementById('msgInput').value = '';
+      document.getElementById('noteInput').value = '';
+      document.getElementById('trackingInput').value = '';
+      document.getElementById('trackingGroup').style.display = 'none';
+      document.getElementById('toggleTrackingBtn').innerText = '+';
       document.getElementById('checkMsgBox').checked = false;
+      document.getElementById('productContainer').innerHTML = '';
+      products.forEach(p => addProductRow(escHtml(p.title), escHtml(p.variation), p.qty || 'x1', false));
+      if (products.length === 0) addProductRow();
 
       closePasteModal();
       renderAWB();
+
+      const warn = [];
+      if (!buyerMatch) warn.push('・找不到买家名字，请自己填');
+      if (!isCOD) warn.push('・没有看到「货到付款」，请选择物流');
+      if (products.length === 0) warn.push('・认不出商品，请自己填');
+      products.filter(p => !p.qty).forEach(p => warn.push(`・找不到数量，先填 x1，请核对：${p.title}`));
+      if (warn.length) setTimeout(() => alert('⚠️ 已填入，但请检查：\n' + warn.join('\n')), 50);
     }
 
     window.onload = function() {
