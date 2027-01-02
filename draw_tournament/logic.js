@@ -323,6 +323,33 @@
     return rows.map(r => r.map(x => x.trim())).filter(r => r.some(x => x !== ''));
   }
 
+  // 表格时间「31/12/2026 23:53:00」（日/月/年）→ 毫秒；看不懂就回传 null
+  function parseOrderTime(v) {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(String(v || '').trim());
+    if (!m || +m[2] < 1 || +m[2] > 12 || +m[1] < 1 || +m[1] > 31) return null;
+    return new Date(+m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+  }
+  // Shopee 订单号前 6 位是下单日期（年月日）→ 毫秒；TikTok 订单号没有日期，回传 null
+  function orderNoDate(o) {
+    const m = /^(2\d)(\d{2})(\d{2})[0-9A-Z]{8}$/i.exec(String(o || '').trim());
+    if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
+    return new Date(2000 + +m[1], m[2] - 1, +m[3]).getTime();
+  }
+  // 名单里最多订单的月份（1~12）；看不出来回传 null
+  function mainOrderMonth(list) {
+    const n = {};
+    (list || []).forEach(c => { const t = orderNoDate(c.orderNo); if (t != null) { const k = new Date(t).getMonth() + 1; n[k] = (n[k] || 0) + 1; } });
+    const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return k ? +k : null;
+  }
+  // PDF 标题里的英文月份换成新月份（大小写跟原来一样）；标题没有写月份就不动
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function retitleMonth(title, month) {
+    const t = String(title || '');
+    if (!month) return t;
+    return t.replace(new RegExp('\\b(' + MONTH_NAMES.join('|') + ')\\b', 'i'), x => (x === x.toUpperCase() ? MONTH_NAMES[month - 1].toUpperCase() : MONTH_NAMES[month - 1]));
+  }
+
   /**
    * 买家名单 → 候选人
    *   一张订单 = 一次机会（同一买家多张订单就多次机会）
@@ -331,7 +358,7 @@
    */
   function parseBuyerCSV(text) {
     const rows = parseCSVRows(text);
-    let nameCol = 0, orderCol = 1, start = 0;
+    let nameCol = 0, orderCol = 1, timeCol = -1, start = 0;
     if (rows.length) {
       const h = rows[0].map(x => x.toLowerCase());
       // 先认表头「刚好」是买家姓名 / 订单编号的栏（旁边加了「手动单号」之类的栏也不会抓错），找不到才用模糊比对
@@ -344,10 +371,12 @@
         if (oi === -1) oi = h.findIndex(x => /订单号|单号|order\s*(no|id|number|sn)|^order$/.test(x));
         if (oi === -1) oi = h.findIndex(x => /订单|order/.test(x));
         if (oi !== -1) orderCol = oi;
+        timeCol = exact(/^(时间|下单时间|订单时间|time|order time)$/);
       }
     }
     const seen = new Set();
     const out = []; let dup = 0, noOrder = 0, noName = 0;
+    let first = null, last = null;                 // 最早 / 最晚的下单时间（名单核对用）
     for (let i = start; i < rows.length; i++) {
       const name = (rows[i][nameCol] || '').trim();
       const order = (rows[i][orderCol] || '').trim();
@@ -357,6 +386,8 @@
         if (seen.has(key)) { dup++; continue; }
         seen.add(key);
       } else noOrder++;
+      const t = timeCol === -1 ? null : parseOrderTime(rows[i][timeCol]);
+      if (t != null) { if (first == null || t < first) first = t; if (last == null || t > last) last = t; }
       out.push({ id: `b${out.length}`, name, orderNo: order, status: 'pending' });
     }
     const perName = {};
@@ -367,7 +398,7 @@
     if (dup) lines.push(`• 移除重复订单号 ${dup} 行（同一订单只算一次）`);
     if (noOrder) lines.push(`⚠️ ${noOrder} 行没有订单号（已保留，请确认）`);
     if (noName) lines.push(`• 跳过没有名字的 ${noName} 行`);
-    return { candidates: out, summary: lines.join('\n'), stats: { orders: out.length, buyers, multi, dup, noOrder, noName } };
+    return { candidates: out, summary: lines.join('\n'), stats: { orders: out.length, buyers, multi, dup, noOrder, noName, first, last } };
   }
 
   // ---------- 公开显示 ----------
@@ -498,6 +529,18 @@
     const T = targetOf(st);
     if (T != null && winners.length < T) return null;     // 人数不够模式要求，不自动推进
     return pushNextRound(st, winners, delayMs);
+  }
+
+  // 安慰奖 / 入围奖是否已经抽满
+  function isTierFull(st, ri) {
+    const stage = getRoundStage(st, ri);
+    return (stage === 'consolation' || stage === 'finalist') && stageGot(st, ri) >= stageNeed(st, ri);
+  }
+  // 从下一轮退回已抽满的安慰奖 / 入围奖轮：没得奖的人回到名单池，得奖的人保留奖项
+  //   （抽满时他们被标成 pass 带去下一轮；不还原的话，再推进会把得奖的人也一起带走）
+  function reopenTierRound(st, ri) {
+    if (!isTierFull(st, ri)) return;
+    cands(st.rounds[ri]).forEach(c => { if (c.status === 'pass' && !c.rankKey) c.status = 'pending'; });
   }
 
   // 冠亚军决战：命中者为冠军；冠军抽满后，其余全部为亚军
@@ -918,6 +961,7 @@
     TIERS, RANK_KEY, RANK_TITLE, prizePlan, isClassicPodium, planText, countRank, tierLeft, stageNeed, stageGot, nextRoundLabel,
     getRoundStage, isPodiumDecided, isTournamentFinished,
     plannedGroupSize, isGroupSizeFeasible, roadmap, minimumBuyers,
+    isTierFull, reopenTierRound, orderNoDate, mainOrderMonth, retitleMonth,
     resetPoll, pushNextRound, maybeAutoAdvance, applyWinner, logDraw, personOf, STAGE_TEXT,
     TYPE_TEXT, BY_TEXT, fmtTime, membersText, drawLogToCSV, parseCSVRows, parseBuyerCSV, maskOrder, revealLabel, toCsvUrl
   };

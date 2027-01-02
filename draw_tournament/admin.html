@@ -13,8 +13,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="logic.js?v=17"></script>
-  <script src="i18n.js?v=13"></script>
+  <script src="logic.js?v=18"></script>
+  <script src="i18n.js?v=14"></script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -198,6 +198,9 @@
       <button id="loginGateSwitchBtn" onclick="adminSignOut()" class="hidden w-full mt-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-bold rounded-md transition">切换账号</button>
     </div>
   </div>
+
+  <!-- 📡 断网提示：固定在画面底部，不会推动按钮，也不挡点击 -->
+  <div id="offlineBar" class="hidden fixed bottom-0 inset-x-0 bg-rose-700 text-white text-sm font-bold px-4 py-2.5 text-center shadow-2xl" style="z-index:99998;pointer-events:none;">📡 网络已断开，操作还没保存。请先停一下，连上后会自动恢复，不要关闭或刷新页面。</div>
 
   <header class="bg-slate-800 border-b border-slate-700 relative md:sticky md:top-0 z-40 shadow-lg">
     <div id="testModeBar" class="hidden bg-fuchsia-700 text-white text-xs font-bold px-4 py-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
@@ -525,6 +528,8 @@
           <h3 id="specialRoundBannerTitle" style="white-space: pre-line;" class="text-sm font-black text-amber-300"></h3>
           <p id="specialRoundBannerSub" class="text-[11px] text-amber-200/90 mt-0.5"></p>
         </div>
+        <!-- 📋 名单核对：导入后、开抽前一直显示 -->
+        <div id="rosterCheck" class="hidden bg-slate-800 border border-sky-500/50 rounded-md px-3 py-2 text-xs text-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1"></div>
 
         <div class="bg-slate-800/50 rounded-md p-3 border border-slate-700 flex-1 flex flex-col min-h-[200px]">
           <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
@@ -745,10 +750,20 @@
       rounds: [{ roundName: "第 1 轮", candidates: [] }]
     };
 
+    // 📡 断网提示：断线超过 3 秒才显示（避免一闪而过），连上后自动消失
+    let __offlineTimer = null;
+    function setOnline(on) {
+      clearTimeout(__offlineTimer);
+      const bar = document.getElementById('offlineBar');
+      if (on) { bar.classList.add('hidden'); return; }
+      __offlineTimer = setTimeout(() => bar.classList.remove('hidden'), 3000);
+    }
+
     function startAdminListeners() {
       db.ref(PATHS.state).on('value', (snapshot) => applyServerState(snapshot.val()),
         (err) => { console.error('读取失败:', err); alert('❌ 读取抽奖数据失败：' + (err.code || err.message) + '\n请重新登录后刷新页面。'); });
       db.ref(PATHS.presence).on('value', (snap) => { presenceRaw = snap.val(); refreshPresence(); });
+      db.ref('.info/connected').on('value', (snap) => setOnline(snap.val() === true));
       db.ref('.info/serverTimeOffset').on('value', (snap) => { serverOffset = snap.val() || 0; });
       setInterval(() => { refreshPresence(); renderWorkflowStatus(); }, 1000);
     }
@@ -1520,6 +1535,7 @@
       if (DrawLogic.isTournamentFinished(state)) return '比赛已结束';
       if (state.pkLocked === true || state.settled === true || state.pkStage === 'revealed' || state.pkStage === 'revealing') return '正在揭晓中，请稍候';
       if (DrawLogic.isPodiumDecided(state, currentRoundIndex)) return '本轮已判定，如需更改请点【🔙 上一轮】';
+      if (!hasOpenPoll() && DrawLogic.isTierFull(state, currentRoundIndex)) return '这个奖项已抽满，请点【⏩ 推进】；要重抽请先点得主旁边的 ✕ 撤回';
       if (!hasOpenPoll() && DrawLogic.plannedGroupSize(state, currentRoundIndex) < 1) return '本轮名单已抽完，请点【⏩ 推进】';
       return '';
     }
@@ -1590,7 +1606,9 @@
       else group.classList.add('opacity-50', 'pointer-events-none');
     }
     
+    let __pdfTitleEdited = false;    // 刚在设置里手动改过标题：紧接着的导入不要覆盖
     function saveConfigModal() {
+      __pdfTitleEdited = document.getElementById('pdfTitle2Input').value.trim() !== ((state.pdfConfig && state.pdfConfig.title2) || '');
       state.isPublicVisible = document.getElementById('publicVisibleCheckbox').checked;
       state.customAdminTitle = document.getElementById('adminTitleInput').value.trim();
       state.customPublicTitle = document.getElementById('publicTitleInput').value.trim();
@@ -1723,10 +1741,47 @@
       reader.readAsText(file);
     }
     
+    // ===== 📋 名单核对（开抽前一直显示）=====
+    //   准确的下单时间只记在导入的那台电脑；其他设备用 Shopee 订单号里的日期
+    const ROSTER_KEY = PATHS.cacheKey + '_roster';
+    function rosterSig(list) { const a = list[0] || {}, b = list[list.length - 1] || {}; return [list.length, a.orderNo, a.name, b.orderNo, b.name].join('|'); }
+    function rememberRoster(res) {
+      const s = res.stats || {};
+      try { localStorage.setItem(ROSTER_KEY, JSON.stringify({ sig: rosterSig(res.candidates), first: s.first, last: s.last })); } catch (e) {}
+    }
+    function renderRosterCheck() {
+      const box = document.getElementById('rosterCheck');
+      if (!box) return;
+      const rounds = state.rounds || [], list = (rounds[0] && rounds[0].candidates) || [];
+      const show = rounds.length === 1 && list.length > 0 && !state.pollCount && list.every(c => c.status === 'pending');
+      box.classList.toggle('hidden', !show);
+      if (!show) return;
+      let first = null, last = null, withTime = false;
+      try {
+        const m = JSON.parse(localStorage.getItem(ROSTER_KEY) || 'null');
+        if (m && m.first && m.last && m.sig === rosterSig(list)) { first = m.first; last = m.last; withTime = true; }
+      } catch (e) {}
+      if (!withTime) list.forEach(c => { const t = DrawLogic.orderNoDate(c.orderNo); if (t != null) { if (first == null || t < first) first = t; if (last == null || t > last) last = t; } });
+      const fmt = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}` + (withTime ? ` ${p(d.getHours())}:${p(d.getMinutes())}` : ''); };
+      const item = (label, val) => `<span><span class="text-slate-400">${label}</span> <b class="text-sky-300">${val}</b></span>`;
+      box.innerHTML = '<b class="text-sky-300">📋 名单核对</b>' + item('订单数', list.length) + item('买家数', new Set(list.map(c => c.name)).size) +
+        (first == null ? '' : item('最早下单', fmt(first)) + item('最晚下单', fmt(last)));
+    }
+
+    // PDF 标题的月份跟着名单走（以订单最多的月份为准）；标题没写月份就不动，之后仍可在设置里手动改
+    function pdfConfigForRoster(cfg, list) {
+      const c = Object.assign({}, cfg || {});
+      if (c.title2) c.title2 = DrawLogic.retitleMonth(c.title2, DrawLogic.mainOrderMonth(list));
+      return c;
+    }
+
     // 返回导入摘要文字
     function parseCSVToFirstRound(csvText) {
       const res = DrawLogic.parseBuyerCSV(csvText);
       state.rounds[0].candidates = res.candidates;
+      rememberRoster(res);
+      if (!__pdfTitleEdited) state.pdfConfig = pdfConfigForRoster(state.pdfConfig, res.candidates);
+      __pdfTitleEdited = false;
       state.passHistory = [];
       saveState(); renderRoundTabs();
       return res.summary;
@@ -2026,9 +2081,17 @@
         return;
       }
 
-      (state.rounds || []).forEach(r => { r.candidates = (r.candidates || []).filter(c => String(c.id) !== String(id)); });
+      let newId = found.id;
+      if (foundRi < currentRoundIndex) {
+        // 以前轮次淘汰的人：原来那一轮保留记录（改成晋级），这一轮放一份新的；领奖追踪靠第 1 轮名单派小礼物，不能删掉
+        found.status = 'pass'; found.pollLabel = '';
+        delete found.eliminatedRoundIndex;
+        newId = `R${currentRoundIndex + 1}_u${Date.now().toString(36)}${DrawLogic.randomInt(1000)}`;
+      } else {
+        (state.rounds || []).forEach(r => { r.candidates = (r.candidates || []).filter(c => String(c.id) !== String(id)); });
+      }
       if (state.passHistory) state.passHistory = state.passHistory.filter(c => String(c.id) !== String(id));
-      state.rounds[currentRoundIndex].candidates.push({ id: found.id, name: found.name, orderNo: found.orderNo || '', status: 'pending' });
+      state.rounds[currentRoundIndex].candidates.push({ id: newId, name: found.name, orderNo: found.orderNo || '', status: 'pending' });
       saveState(); renderRoundTabs();
       alert(`↩️ 买家【${found.name}】已撤回，并回到当前轮次名单池！`);
     }
@@ -2044,6 +2107,7 @@
       if (!target) return;
 
       if (newStatus === 'pass') {
+        if (DrawLogic.isTierFull(state, ri)) { alert('⚠️ 这个奖项已抽满，请点【⏩ 推进】；要重抽请先点得主旁边的 ✕ 撤回'); return; }
         const pickNo = (round.candidates || []).filter(c => c.manualPassed).length + 1;
         target.manualPassed = true;
         afterApplyWinner(DrawLogic.applyWinner(state, ri, id, `PICK #${ri + 1} (#${pickNo})`, [id], 'manual'));
@@ -2151,6 +2215,7 @@
         DrawLogic.logDraw(state, { type: 'undo', round: currentRoundIndex + 1, result: `↩️ 删除第 ${currentRoundIndex + 1} 轮，返回上一轮`, by: 'manual' });
         if (currentRoundIndex === state.rounds.length - 1 && state.rounds.length > 1) state.rounds.pop();
         currentRoundIndex = Math.max(0, currentRoundIndex - 1);
+        if (currentRoundIndex === state.rounds.length - 1) DrawLogic.reopenTierRound(state, currentRoundIndex);
         resetActivePollState();
         saveState(); renderRoundTabs();
       }
@@ -2162,6 +2227,7 @@
       if (ri !== state.rounds.length - 1) { alert("⚠️ 请切换到最新一轮再推进。"); return; }
       if (hasOpenPoll()) { alert("⚠️ 还有进行中的 POLL，请先揭晓或清空盲抽组。"); return; }
       const stage = DrawLogic.getRoundStage(state, ri);
+      DrawLogic.reopenTierRound(state, ri);
       if (stage === 'third') { alert("⚠️ 季军阶段无需推进。\n季军抽满后会自动进入冠亚军决战。"); return; }
       if (stage === 'final') { alert(isPodiumDecided(cur) ? "🏁 比赛已结束，可点右上角【Export PDF】导出结果。" : "⚠️ 请盲抽或手动选出 👑 冠军。"); return; }
       const pending = (cur.candidates || []).filter(c => c.status === 'pending');
@@ -2275,6 +2341,7 @@
     
     function renderAdminView() {
       renderActiveGroupUI();
+      renderRosterCheck();
       const activeRound = (state.rounds && state.rounds[currentRoundIndex]) ? state.rounds[currentRoundIndex] : { candidates: [] };
       const search = (document.getElementById('searchInput').value || '').toLowerCase().trim();
       let list = (activeRound.candidates || []).filter(c => (c.name || '').toLowerCase().includes(search) || (c.orderNo || '').toLowerCase().includes(search));
@@ -2421,11 +2488,12 @@
         isPublicVisible: !(currentData && currentData.isPublicVisible === false), pollCount: 0, currentPollNumber: 0, currentPollFinished: false, pkStage: 'voting', triggerNumber: null,
         drawRoundIndex: 0, activeGroupMembers: [], activeGroupIds: [], passHistory: [], settled: false, isDrawingScramble: false, pkLocked: false,
         antiCheatVoucherHash: null, pollGroupHistory: {}, drawLog: [], tournamentId: DrawLogic.fmtTime(Date.now()).replace(/[-: ]/g, '').slice(0, 14),
-        pdfConfig: state.pdfConfig || {}, modeConfig: state.modeConfig || {},
+        pdfConfig: pdfConfigForRoster(state.pdfConfig, listRes.candidates), modeConfig: state.modeConfig || {},
         rounds: [{ roundName: "第 1 轮", candidates: listRes.candidates }]
       }), (error, committed, snap) => {
         if (error) { reportWriteError(error); return; }
         currentRoundIndex = 0; activeGroup4Ids = [];
+        rememberRoster(listRes);
         if (snap) applyServerState(snap.val());
         alert('✅ 已重置。' + (listRes.summary ? '\n' + listRes.summary : '\n名单为空，请点【🔄 刷新 / 导入名单】导入。'));
       });
