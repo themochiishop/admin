@@ -1368,6 +1368,7 @@
           st === "unclaimed" ? B("extend", `⏰ 延长 ${PRIZE_CLAIM_DAYS} 天`) : "",
           st === "shipped" ? B("unship", "↩️ 撤回「已发货」") : "",
           st === "shipped" ? B("complete", "✔ 手动标记完成", "btn-ok") : "",
+          open ? B("doneBox", "✔ 已寄出，直接标记完成", "btn-ok") : "",
           open ? B("cancel", "取消这个中奖", "btn-bad") : "",
         ]),
         sec("📋 记录", [B("note", "📝 内部备注"), B("history", "📜 操作记录")]),
@@ -1678,6 +1679,11 @@
         openBox(item, e.target, `<div class="inline-box" data-mode="ship">${shipForm(w, btn + `<button class="btn btn-ghost" data-act="closeBox">取消</button>`)}</div>`);
         return;
       }
+      if (act === "doneBox") {   // ✔ 其实早就寄出了：不用等会员领取，直接完成（只处理这一件）
+        openBox(item, e.target, `<div class="inline-box" data-mode="done"><div class="meta" style="margin:8px 0 0">奖品其实已经寄出时才用。会直接变成「已完成」，不用会员领取，打包清单也不再提醒；<b>只处理这一件</b>。下面的运单号选填，没有就留空。</div>
+          ${shipForm(w, `<button class="btn btn-ok" data-act="doneDirect">✔ 标记完成</button><button class="btn btn-ghost" data-act="closeBox">取消</button>`)}</div>`);
+        return;
+      }
       if (act === "doPin") { await doPin(item, w); return; }
       if (act === "unpin") {
         if (!confirm(`取消指定订单 #${w.linkedOrder}？之后这件会出现在这位会员的任何一包。`)) return;
@@ -1733,7 +1739,8 @@
         return;
       }
       if (act === "history") { await historyBox(item, e.target, w); return; }
-      const box = item.querySelector(".ship-form");
+      // 直接完成读自己那个表格（待审核 / 单独包裹上面还有一个运单号表格）
+      const box = item.querySelector(act === "doneDirect" ? '.inline-box[data-mode="done"] .ship-form' : ".ship-form");
       const ship = box ? readShip(box) : null;
       let upd = null;
       if (act === "saveAddr") {
@@ -1785,6 +1792,15 @@
         if (!await confirmSimple("手动标记这个奖品已完成？")) return;
         upd = { status: "completed", completedAt: serverTimestamp(), adminCompleted: true };
       }
+      if (act === "doneDirect") {
+        const err = shipError(ship, false);
+        if (err) { alert(err); return; }
+        const photos = shipPhotos[w.id] || [];
+        // legacy：会员看到「之前已经寄给你了」，铃铛不通知（和「已处理，不用再提醒」一样）
+        upd = { status: "completed", completedAt: serverTimestamp(), adminCompleted: true, legacy: true };
+        if (ship.trackingNo || photos.length) upd.shipping = { ...ship, photos, by: adminEmail };
+        else if (w.shipping) upd.shipping = null;
+      }
       if (act === "confirmCancel") {
         const bx = item.querySelector(".inline-box");
         const reason = (bx.querySelector('input[type="radio"]:checked') || {}).value;
@@ -1801,6 +1817,8 @@
       const PV = {
         saveShip: () => upd.shipping ? { title: "更新运单号", rows: [["奖品", w.prizeName], ...shipRows(upd.shipping)] } : null,
         ship: () => ({ title: "标记已发货", okText: "🚚 确认已发货", rows: [["奖品", w.prizeName], ...shipRows(upd.shipping)] }),
+        doneDirect: () => ({ title: "已寄出，直接标记完成", okText: "✔ 确认完成", warn: "完成后不能在后台改回「待领取」，请确认奖品真的已经寄出。",
+          rows: [["奖品", w.prizeName], ["状态", `${ST[w.status]} → ${ST.completed}`], ...shipRows(upd.shipping)] }),
         saveNote: () => ({ title: "修改给会员的留言", rows: [["奖品", w.prizeName]], note: noteFromDoc(upd.note, upd.noteI18n) }),
         saveDlv: () => ({ title: "更改配送方式", rows: [["奖品", w.prizeName], ["配送方式", `${DLV[w.delivery]} → ${DLV[upd.delivery]}`]], note: noteFromDoc(upd.note, upd.noteI18n) }),
         confirmCancel: () => ({ title: "取消中奖奖品", danger: true, okText: "确认取消", rows: [["奖品", w.prizeName], ["原因", (CANCEL_REASONS[upd.cancelReason] || {}).label]],
@@ -1829,7 +1847,7 @@
         } else
         await updateDoc(doc(db, "prizeWins", w.id), upd);
         const LOG = { saveAddr: "修改中奖奖品收货地址", extend: "延长领取期限", reopen: "恢复为待领取", saveShip: "更新运单号",
-          saveDlv: "更改配送方式", saveNote: "修改中奖留言", unbundle: "拆开合并寄出", approve: "批准中奖奖品", ship: "中奖奖品已发货", complete: "标记中奖奖品完成", confirmCancel: "取消中奖奖品", unship: "↩️ 撤回已发货" };
+          saveDlv: "更改配送方式", saveNote: "修改中奖留言", unbundle: "拆开合并寄出", approve: "批准中奖奖品", ship: "中奖奖品已发货", complete: "标记中奖奖品完成", doneDirect: "已寄出，直接标记完成", confirmCancel: "取消中奖奖品", unship: "↩️ 撤回已发货" };
         if (LOG[act]) [w, ...others].forEach(x => logAdmin("prize", `${LOG[act]}：${(members[x.uid] || {}).name || "会员"} 的「${x.prizeName}」${redeemCode(x.id)}`, "prizes.html?go=" + x.id));
         delete shipPhotos[w.id];
         await loadWins();
